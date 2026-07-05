@@ -132,11 +132,13 @@ function Admin() {
           <div className="overflow-x-auto">
             <TabsList className="w-max">
               <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
+              <TabsTrigger value="platform">Platform B2B/B2C</TabsTrigger>
               <TabsTrigger value="services">Services</TabsTrigger>
               <TabsTrigger value="categories">Categories</TabsTrigger>
               <TabsTrigger value="menus">Menus</TabsTrigger>
               <TabsTrigger value="pages">Pages</TabsTrigger>
               <TabsTrigger value="leads">Leads (CRM)</TabsTrigger>
+              <TabsTrigger value="insurance-apps">Insurance Apps</TabsTrigger>
               <TabsTrigger value="webinars">Webinars</TabsTrigger>
               <TabsTrigger value="webinar-reminders">Reminders</TabsTrigger>
               <TabsTrigger value="templates">Templates</TabsTrigger>
@@ -188,14 +190,21 @@ function Admin() {
             </Card>
           </TabsContent>
 
+          <TabsContent value="platform" className="mt-4"><PlatformPanel/></TabsContent>
+
+          <TabsContent value="insurance-apps" className="mt-4"><CrudTable title="Insurance Advisor Applications" endpoint="/insurance-applications" defaultValues={{status:'submitted'}}
+            columns={[{key:'createdAt',label:'When',render:it=><span>{new Date(it.createdAt).toLocaleString()}</span>},{key:'name',label:'Name'},{key:'mobile',label:'Mobile'},{key:'partnerName',label:'Partner'},{key:'status',label:'Status',render:it=><Badge>{it.status}</Badge>},{key:'consentAccepted',label:'Consent',render:it=><Badge variant={it.consentAccepted?'default':'destructive'}>{it.consentAccepted?'Yes':'No'}</Badge>}]}
+            formFields={[{key:'name',label:'Name'},{key:'mobile',label:'Mobile'},{key:'email',label:'Email'},{key:'pan',label:'PAN'},{key:'aadhaar',label:'Aadhaar'},{key:'partnerName',label:'Partner Name'},{key:'partnerCode',label:'Partner Code'},{key:'city',label:'City'},{key:'state',label:'State'},{key:'pincode',label:'Pincode'},{key:'address',label:'Address',type:'textarea'},{key:'status',label:'Status',type:'select',options:[{value:'submitted',label:'Submitted'},{value:'forwarded',label:'Forwarded to Partner'},{value:'kyc_pending',label:'KYC Pending'},{value:'activated',label:'Activated'},{value:'rejected',label:'Rejected'}]}]}/></TabsContent>
+
           <TabsContent value="services" className="mt-4">
             <CrudTable
               title="Services"
               endpoint="/services"
-              defaultValues={{ active: true, showOnWebsite: true, price: 0, commission: { type:'flat', value:0 }, statusWorkflow:['new','in_review','approved','rejected','completed'], showByRole:['all'] }}
+              defaultValues={{ active: true, showOnWebsite: true, price: 0, serviceType:'b2c', visibleTo:['b2c','retailer','distributor','whitelabel','staff','super_admin'], commission: { type:'flat', value:0 }, statusWorkflow:['new','in_review','approved','rejected','completed'], showByRole:['all'] }}
               columns={[
                 { key:'icon', label:'Icon' }, { key:'name', label:'Name' },
                 { key:'categorySlug', label:'Category' }, { key:'price', label:'Price' },
+                { key:'serviceType', label:'Type', render: (it)=> <Badge variant={it.serviceType==='b2b_only'?'destructive': it.serviceType==='insurance_lead'?'default':'secondary'} className="text-[10px]">{it.serviceType || 'b2c'}</Badge> },
                 { key:'active', label:'Active', render: (it)=> <Badge variant={it.active?'default':'secondary'}>{it.active?'Yes':'No'}</Badge> },
                 { key:'showOnWebsite', label:'On Site', render: (it)=> <Badge variant={it.showOnWebsite?'default':'secondary'}>{it.showOnWebsite?'Yes':'No'}</Badge> }
               ]}
@@ -203,6 +212,12 @@ function Admin() {
                 { key:'name', label:'Service Name' },
                 { key:'slug', label:'Slug' },
                 { key:'categorySlug', label:'Category', type:'select', options: categories.map(c=>({value:c.slug,label:c.name})) },
+                { key:'serviceType', label:'Service Type', type:'select', options:[
+                  { value:'b2c', label:'B2C - Direct Customer Purchase' },
+                  { value:'b2b_only', label:'B2B Only - Partners with KYC (Fintech)' },
+                  { value:'insurance_lead', label:'Insurance Advisor Lead Only' },
+                  { value:'lead', label:'Lead Based (Loans etc.)' }
+                ] },
                 { key:'icon', label:'Icon (emoji or URL)' },
                 { key:'banner', label:'Banner URL' },
                 { key:'description', label:'Description', type:'textarea' },
@@ -212,8 +227,28 @@ function Admin() {
                 { key:'seoTitle', label:'SEO Title' },
                 { key:'seoDescription', label:'SEO Description', type:'textarea' },
                 { key:'active', label:'Active', type:'switch' },
-                { key:'showOnWebsite', label:'Show on Website', type:'switch' }
+                { key:'showOnWebsite', label:'Show on Website', type:'switch' },
+                { key:'requiresKyc', label:'Requires KYC (for B2B)', type:'switch' },
+                { key:'requiresB2BPartner', label:'B2B Partner account required', type:'switch' }
               ]}
+              extraForm={(form, setForm) => (
+                <div className="border rounded-lg p-3 bg-slate-50">
+                  <Label className="font-bold">Visible To (role-based access)</Label>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2 mt-2">
+                    {['b2c','retailer','distributor','whitelabel','staff','super_admin'].map(r => (
+                      <label key={r} className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input type="checkbox" checked={(form.visibleTo||[]).includes(r)} onChange={e=>{
+                          const cur = new Set(form.visibleTo||[])
+                          if (e.target.checked) cur.add(r); else cur.delete(r)
+                          setForm({ ...form, visibleTo: Array.from(cur) })
+                        }}/>
+                        <span className="capitalize">{r.replace('_',' ')}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-2">Uncheck <b>b2c</b> to hide from public visitors. Fintech services should typically be B2B Only.</div>
+                </div>
+              )}
             />
           </TabsContent>
 
@@ -357,3 +392,126 @@ function SettingsPanel() {
 }
 
 export default Admin
+
+function PlatformPanel() {
+  const [plat, setPlat] = useState({ b2bRegistrationEnabled:true, b2cRegistrationEnabled:true, b2bRegistrationFee:{retailer:499,distributor:4999,whitelabel:49999}, b2cRegistrationFee:0, kycRequired:{retailer:true,distributor:true,whitelabel:true,advisor:true,customer:false}, walletEnabledFor:['retailer','distributor','whitelabel'], commissionEnabledFor:['retailer','distributor','whitelabel'], publicSiteEnabled:true, allowB2BSelfSignup:true, allowB2CSelfSignup:true, paymentGateway:{provider:'',keyId:'',keySecret:'',enabled:false} })
+  const [ins, setIns] = useState({ disclaimer:'', requireConsent:true, partners:[], requiredDocuments:[] })
+  const [newPartner, setNewPartner] = useState({ name:'', code:'', active:true })
+
+  useEffect(()=>{
+    api('/settings/platform').then(v => v && v.b2bRegistrationEnabled !== undefined && setPlat({ ...plat, ...v })).catch(()=>{})
+    api('/settings/insurance').then(v => v && setIns({ ...ins, ...v })).catch(()=>{})
+  }, [])
+
+  const savePlat = async () => { try { await api('/settings/platform', { method:'PUT', body: plat }); toast.success('Platform saved') } catch(e){ toast.error(e.message) } }
+  const saveIns = async () => { try { await api('/settings/insurance', { method:'PUT', body: ins }); toast.success('Insurance saved') } catch(e){ toast.error(e.message) } }
+
+  const toggleArr = (arr, val) => arr.includes(val) ? arr.filter(x=>x!==val) : [...arr, val]
+
+  const addPartner = () => {
+    if (!newPartner.name) return
+    setIns({ ...ins, partners: [...(ins.partners||[]), { id: crypto.randomUUID(), ...newPartner }] })
+    setNewPartner({ name:'', code:'', active:true })
+  }
+  const removePartner = (id) => setIns({ ...ins, partners: (ins.partners||[]).filter(p => p.id !== id) })
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card>
+        <CardHeader><CardTitle>Registration Switches</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center justify-between"><Label>B2B Registration Enabled</Label><Switch checked={!!plat.b2bRegistrationEnabled} onCheckedChange={v=>setPlat({...plat, b2bRegistrationEnabled:v})}/></div>
+          <div className="flex items-center justify-between"><Label>B2C Registration Enabled</Label><Switch checked={!!plat.b2cRegistrationEnabled} onCheckedChange={v=>setPlat({...plat, b2cRegistrationEnabled:v})}/></div>
+          <div className="flex items-center justify-between"><Label>Allow B2B Self Signup</Label><Switch checked={!!plat.allowB2BSelfSignup} onCheckedChange={v=>setPlat({...plat, allowB2BSelfSignup:v})}/></div>
+          <div className="flex items-center justify-between"><Label>Allow B2C Self Signup</Label><Switch checked={!!plat.allowB2CSelfSignup} onCheckedChange={v=>setPlat({...plat, allowB2CSelfSignup:v})}/></div>
+          <div className="flex items-center justify-between"><Label>Public Website Enabled</Label><Switch checked={!!plat.publicSiteEnabled} onCheckedChange={v=>setPlat({...plat, publicSiteEnabled:v})}/></div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Registration Fees (INR)</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <Row label="Retailer"><Input type="number" value={plat.b2bRegistrationFee?.retailer ?? 0} onChange={e=>setPlat({...plat, b2bRegistrationFee:{...plat.b2bRegistrationFee, retailer: Number(e.target.value)}})}/></Row>
+          <Row label="Distributor"><Input type="number" value={plat.b2bRegistrationFee?.distributor ?? 0} onChange={e=>setPlat({...plat, b2bRegistrationFee:{...plat.b2bRegistrationFee, distributor: Number(e.target.value)}})}/></Row>
+          <Row label="Whitelabel"><Input type="number" value={plat.b2bRegistrationFee?.whitelabel ?? 0} onChange={e=>setPlat({...plat, b2bRegistrationFee:{...plat.b2bRegistrationFee, whitelabel: Number(e.target.value)}})}/></Row>
+          <Row label="B2C Customer"><Input type="number" value={plat.b2cRegistrationFee ?? 0} onChange={e=>setPlat({...plat, b2cRegistrationFee: Number(e.target.value)})}/></Row>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>KYC Required</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {['retailer','distributor','whitelabel','advisor','customer'].map(r => (
+            <div key={r} className="flex items-center justify-between"><Label className="capitalize">{r}</Label><Switch checked={!!plat.kycRequired?.[r]} onCheckedChange={v=>setPlat({...plat, kycRequired:{...plat.kycRequired, [r]:v}})}/></div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Wallet & Commission Eligibility</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div>
+            <Label className="font-bold">Wallet enabled for roles</Label>
+            <div className="grid grid-cols-2 gap-1 mt-2">
+              {['b2c','retailer','distributor','whitelabel','staff','super_admin'].map(r => (
+                <label key={r} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={(plat.walletEnabledFor||[]).includes(r)} onChange={()=>setPlat({...plat, walletEnabledFor: toggleArr(plat.walletEnabledFor||[], r)})}/><span className="capitalize">{r.replace('_',' ')}</span></label>
+              ))}
+            </div>
+          </div>
+          <div>
+            <Label className="font-bold">Commission earn for roles</Label>
+            <div className="grid grid-cols-2 gap-1 mt-2">
+              {['retailer','distributor','whitelabel'].map(r => (
+                <label key={r} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={(plat.commissionEnabledFor||[]).includes(r)} onChange={()=>setPlat({...plat, commissionEnabledFor: toggleArr(plat.commissionEnabledFor||[], r)})}/><span className="capitalize">{r}</span></label>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="lg:col-span-2">
+        <CardHeader><CardTitle>Payment Gateway (for B2C purchases)</CardTitle></CardHeader>
+        <CardContent className="grid md:grid-cols-2 gap-3">
+          <Row label="Provider"><Select value={plat.paymentGateway?.provider||''} onValueChange={v=>setPlat({...plat, paymentGateway:{...plat.paymentGateway, provider:v}})}><SelectTrigger><SelectValue placeholder="Select..."/></SelectTrigger><SelectContent><SelectItem value="razorpay">Razorpay</SelectItem><SelectItem value="cashfree">Cashfree</SelectItem><SelectItem value="phonepe">PhonePe</SelectItem><SelectItem value="stripe">Stripe</SelectItem></SelectContent></Select></Row>
+          <Row label="Enabled"><Switch checked={!!plat.paymentGateway?.enabled} onCheckedChange={v=>setPlat({...plat, paymentGateway:{...plat.paymentGateway, enabled:v}})}/></Row>
+          <Row label="Key ID"><Input value={plat.paymentGateway?.keyId||''} onChange={e=>setPlat({...plat, paymentGateway:{...plat.paymentGateway, keyId:e.target.value}})}/></Row>
+          <Row label="Key Secret"><Input type="password" value={plat.paymentGateway?.keySecret||''} onChange={e=>setPlat({...plat, paymentGateway:{...plat.paymentGateway, keySecret:e.target.value}})}/></Row>
+        </CardContent>
+      </Card>
+
+      <div className="lg:col-span-2">
+        <Button size="lg" className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold" onClick={savePlat}><Save className="w-4 h-4 mr-1"/>Save Platform Settings</Button>
+      </div>
+
+      <Card className="lg:col-span-2 border-2 border-orange-300">
+        <CardHeader className="bg-orange-50"><CardTitle className="text-orange-900">Insurance Module Settings</CardTitle></CardHeader>
+        <CardContent className="space-y-4 pt-4">
+          <div>
+            <Label className="font-bold">Insurance Disclaimer (shown to every applicant)</Label>
+            <Textarea rows={6} value={ins.disclaimer||''} onChange={e=>setIns({...ins, disclaimer:e.target.value})}/>
+          </div>
+          <div className="flex items-center justify-between"><Label>Require consent checkbox</Label><Switch checked={!!ins.requireConsent} onCheckedChange={v=>setIns({...ins, requireConsent:v})}/></div>
+          <div>
+            <Label className="font-bold">Insurance Partners</Label>
+            <div className="mt-2 space-y-2">
+              {(ins.partners||[]).map(p => (
+                <div key={p.id} className="flex items-center gap-2 p-2 rounded bg-slate-50">
+                  <Input value={p.name} onChange={e=>setIns({...ins, partners: ins.partners.map(x => x.id===p.id?{...x, name:e.target.value}:x)})} className="flex-1"/>
+                  <Input value={p.code} onChange={e=>setIns({...ins, partners: ins.partners.map(x => x.id===p.id?{...x, code:e.target.value}:x)})} className="w-40"/>
+                  <Switch checked={!!p.active} onCheckedChange={v=>setIns({...ins, partners: ins.partners.map(x => x.id===p.id?{...x, active:v}:x)})}/>
+                  <Button size="icon" variant="ghost" onClick={()=>removePartner(p.id)}><Trash2 className="w-4 h-4 text-red-500"/></Button>
+                </div>
+              ))}
+              <div className="flex items-center gap-2 p-2 rounded border-2 border-dashed">
+                <Input placeholder="Partner name" value={newPartner.name} onChange={e=>setNewPartner({...newPartner, name:e.target.value})} className="flex-1"/>
+                <Input placeholder="Code" value={newPartner.code} onChange={e=>setNewPartner({...newPartner, code:e.target.value})} className="w-40"/>
+                <Button size="sm" onClick={addPartner}><Plus className="w-4 h-4 mr-1"/>Add</Button>
+              </div>
+            </div>
+          </div>
+          <Button size="lg" className="bg-gradient-to-r from-orange-500 to-red-500 text-white font-bold" onClick={saveIns}><Save className="w-4 h-4 mr-1"/>Save Insurance Settings</Button>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

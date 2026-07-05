@@ -256,6 +256,69 @@ async function ensureSeed(db) {
     await db.collection('settings').updateOne({ key: 'servicesSeedVersion' }, { $set: { key:'servicesSeedVersion', value: 2, updatedAt: new Date() } }, { upsert: true })
   }
 
+  // ===== B2B2C Business Model migration (idempotent v3) =====
+  const b2bFlag = await db.collection('settings').findOne({ key: 'b2b2cVersion' })
+  if (!b2bFlag || b2bFlag.value !== 3) {
+    // Service type & visibility by category
+    // fintech + AEPS/DMT/BBPS => b2b_only
+    // insurance => insurance_lead (visible for B2C to submit ADVISOR REG lead; but no policy sale)
+    // loans => lead (visible to all; B2B earns commission)
+    // taxation/software/academy => b2c (both B2B partners and B2C customers can access)
+    const ALL_ROLES = ['b2c','retailer','distributor','whitelabel','staff','super_admin']
+    const B2B_ONLY  = ['retailer','distributor','whitelabel','staff','super_admin']
+    const visibilityByCategory = {
+      fintech:  { serviceType:'b2b_only',      visibleTo: B2B_ONLY,  requiresKyc:true,  requiresB2BPartner:true },
+      loans:    { serviceType:'lead',          visibleTo: ALL_ROLES, requiresKyc:false, requiresB2BPartner:false },
+      insurance:{ serviceType:'insurance_lead',visibleTo: ALL_ROLES, requiresKyc:false, requiresB2BPartner:false },
+      taxation: { serviceType:'b2c',           visibleTo: ALL_ROLES, requiresKyc:false, requiresB2BPartner:false },
+      software: { serviceType:'b2c',           visibleTo: ALL_ROLES, requiresKyc:false, requiresB2BPartner:false },
+      academy:  { serviceType:'b2c',           visibleTo: ALL_ROLES, requiresKyc:false, requiresB2BPartner:false }
+    }
+    const all = await db.collection('services').find({}).toArray()
+    for (const s of all) {
+      if (s.serviceType && Array.isArray(s.visibleTo)) continue // already migrated
+      const rules = visibilityByCategory[s.categorySlug] || { serviceType:'b2c', visibleTo: ALL_ROLES }
+      await db.collection('services').updateOne({ id: s.id }, { $set: { ...rules, updatedAt: new Date() } })
+    }
+
+    // Platform settings (Super Admin toggles)
+    const platform = {
+      b2bRegistrationEnabled: true,
+      b2cRegistrationEnabled: true,
+      b2bRegistrationFee: { retailer: 499, distributor: 4999, whitelabel: 49999 },
+      b2cRegistrationFee: 0,
+      kycRequired: { retailer: true, distributor: true, whitelabel: true, advisor: true, customer: false },
+      walletEnabledFor: ['retailer','distributor','whitelabel','staff','super_admin'],
+      commissionEnabledFor: ['retailer','distributor','whitelabel'],
+      paymentGateway: { provider:'', keyId:'', keySecret:'', enabled:false },
+      publicSiteEnabled: true,
+      allowB2BSelfSignup: true,
+      allowB2CSelfSignup: true
+    }
+    await db.collection('settings').updateOne({ key:'platform' }, { $set:{ key:'platform', value: platform, updatedAt:new Date() } }, { upsert:true })
+
+    // Insurance disclaimer text
+    const insurance = {
+      disclaimer: `Dhangro is only a technology platform for facilitating insurance advisor registration leads. Dhangro is not an insurance broker, insurance intermediary, insurance company, or policy issuer. Advisor ID creation, training, activation, commission payment, policy issuance, and all regulatory obligations are handled solely by the respective insurance company or authorized partner. Any commission payable to the advisor is paid directly by the insurance company according to its applicable rules, grid, and regulatory guidelines.`,
+      requireConsent: true,
+      partners: [
+        { id: uuidv4(), name: 'LIC of India', code: 'LIC', active: true },
+        { id: uuidv4(), name: 'HDFC Life', code: 'HDFC_LIFE', active: true },
+        { id: uuidv4(), name: 'SBI Life', code: 'SBI_LIFE', active: true },
+        { id: uuidv4(), name: 'ICICI Prudential', code: 'ICICI_PRU', active: true },
+        { id: uuidv4(), name: 'Max Life', code: 'MAX_LIFE', active: true },
+        { id: uuidv4(), name: 'Bajaj Allianz', code: 'BAJAJ_ALLIANZ', active: true },
+        { id: uuidv4(), name: 'Star Health', code: 'STAR_HEALTH', active: true },
+        { id: uuidv4(), name: 'Care Health', code: 'CARE_HEALTH', active: true }
+      ],
+      requiredDocuments: ['pan','aadhaar','high_school_marksheet','photo','live_selfie']
+    }
+    await db.collection('settings').updateOne({ key:'insurance' }, { $set:{ key:'insurance', value: insurance, updatedAt:new Date() } }, { upsert:true })
+
+    await db.collection('settings').updateOne({ key:'b2b2cVersion' }, { $set:{ key:'b2b2cVersion', value: 3, updatedAt:new Date() } }, { upsert:true })
+  }
+
+
 
 }
 
@@ -324,9 +387,21 @@ async function handleRoute(request, { params }) {
 
     // ===== PUBLIC =====
     if (route === '/public/services' && method === 'GET') {
+      const role = q.role || 'b2c'
       const filter = { active: true, showOnWebsite: true }
       if (q.category) filter.categorySlug = q.category
+      // For B2C (default public), only show services visible to b2c OR without visibleTo (legacy)
+      if (role === 'b2c') {
+        filter.$or = [{ visibleTo: 'b2c' }, { visibleTo: { $exists: false } }]
+      } else if (role && role !== 'all') {
+        filter.visibleTo = role
+      }
       const list = await db.collection('services').find(filter).sort({ createdAt: 1 }).toArray()
+      return j(clean(list))
+    }
+    if (route === '/public/services-all' && method === 'GET') {
+      // For website: show all with a b2bOnly flag so we can badge them
+      const list = await db.collection('services').find({ active:true, showOnWebsite:true }).sort({ createdAt: 1 }).toArray()
       return j(clean(list))
     }
     if (route === '/public/categories' && method === 'GET') {
@@ -358,6 +433,134 @@ async function handleRoute(request, { params }) {
       // create a lead too
       await createLead(db, { name: body.name, email: body.email, mobile: body.mobile, serviceInterest: webinar.title, source: 'webinar', autoWebinarId: webinar.id })
       return j({ ok: true, registration: reg, webinar: cleanOne(webinar) })
+    }
+
+    // ===== B2B/B2C REGISTRATION =====
+    if (route === '/public/register/b2c' && method === 'POST') {
+      const body = await request.json()
+      const plat = await db.collection('settings').findOne({ key: 'platform' })
+      if (plat?.value?.b2cRegistrationEnabled === false) return j({ error: 'B2C registration disabled' }, 403)
+      if (!body.email || !body.password) return j({ error: 'Email & password required' }, 400)
+      const existing = await db.collection('users').findOne({ email: (body.email||'').toLowerCase() })
+      if (existing) return j({ error: 'Email already registered' }, 409)
+      const user = {
+        id: uuidv4(),
+        email: body.email.toLowerCase(),
+        name: body.name || '',
+        mobile: body.mobile || '',
+        city: body.city || '',
+        state: body.state || '',
+        role: 'customer',
+        userType: 'b2c',
+        password: hashPassword(body.password),
+        active: true,
+        walletEnabled: false,
+        kycStatus: 'not_required',
+        createdAt: new Date()
+      }
+      await db.collection('users').insertOne(user)
+      await audit(db, user, 'register_b2c')
+      return j({ ok: true, user: cleanOne(user) })
+    }
+    if (route === '/public/register/b2b' && method === 'POST') {
+      const body = await request.json()
+      const plat = await db.collection('settings').findOne({ key: 'platform' })
+      if (plat?.value?.b2bRegistrationEnabled === false) return j({ error: 'B2B registration disabled' }, 403)
+      const roleMap = { retailer:'retailer', advisor:'retailer', distributor:'distributor', whitelabel:'whitelabel_admin' }
+      const role = roleMap[body.partnerType] || 'retailer'
+      if (!body.email || !body.password) return j({ error: 'Email & password required' }, 400)
+      const existing = await db.collection('users').findOne({ email: (body.email||'').toLowerCase() })
+      if (existing) return j({ error: 'Email already registered' }, 409)
+      const kycRequired = plat?.value?.kycRequired?.[body.partnerType] ?? true
+      const user = {
+        id: uuidv4(),
+        email: body.email.toLowerCase(),
+        name: body.name || '',
+        mobile: body.mobile || '',
+        city: body.city || '',
+        state: body.state || '',
+        role,
+        userType: 'b2b',
+        partnerType: body.partnerType || 'retailer',
+        password: hashPassword(body.password),
+        active: true,
+        walletEnabled: true,
+        walletBalance: 0,
+        kycStatus: kycRequired ? 'pending' : 'not_required',
+        commissionEligible: true,
+        referredBy: body.referralCode || null,
+        registrationFee: plat?.value?.b2bRegistrationFee?.[body.partnerType] || 0,
+        registrationFeeStatus: 'pending',
+        fintechEnabled: false,
+        createdAt: new Date()
+      }
+      await db.collection('users').insertOne(user)
+      // also create a lead in CRM
+      await db.collection('leads').insertOne({
+        id: uuidv4(), name: user.name, mobile: user.mobile, email: user.email, city: user.city, state: user.state,
+        serviceInterest: 'Become Partner - '+(body.partnerType||'retailer'), source: 'partner_signup',
+        status: 'new', tags:['b2b_signup', body.partnerType||'retailer'], createdAt: new Date()
+      })
+      await audit(db, user, 'register_b2b', { partnerType: body.partnerType })
+      return j({ ok: true, user: cleanOne(user), requiresKyc: kycRequired, registrationFee: user.registrationFee })
+    }
+
+    // ===== INSURANCE ADVISOR APPLICATION (lead only, no policy sale) =====
+    if (route === '/public/insurance-application' && method === 'POST') {
+      const body = await request.json()
+      const ins = await db.collection('settings').findOne({ key: 'insurance' })
+      if (ins?.value?.requireConsent && !body.consentAccepted) {
+        return j({ error: 'You must accept the Insurance Disclaimer before submitting.' }, 400)
+      }
+      if (!body.name || !body.mobile) return j({ error: 'Name & mobile required' }, 400)
+      const partners = ins?.value?.partners || []
+      const partner = partners.find(p => p.id === body.partnerId) || null
+      const application = {
+        id: uuidv4(),
+        name: body.name,
+        mobile: body.mobile,
+        email: body.email || '',
+        pan: body.pan || '',
+        aadhaar: body.aadhaar || '',
+        highSchoolMarksheet: body.highSchoolMarksheet || '',
+        photo: body.photo || '',
+        liveSelfie: body.liveSelfie || '',
+        address: body.address || '',
+        state: body.state || '',
+        city: body.city || '',
+        pincode: body.pincode || '',
+        partnerId: partner?.id || null,
+        partnerName: partner?.name || '',
+        partnerCode: partner?.code || '',
+        consentAccepted: !!body.consentAccepted,
+        consentText: ins?.value?.disclaimer || '',
+        consentTimestamp: body.consentAccepted ? new Date() : null,
+        status: 'submitted',
+        source: body.source || 'website',
+        createdAt: new Date()
+      }
+      await db.collection('insuranceApplications').insertOne(application)
+      const savedApp = cleanOne(application)
+      // Mirror as a lead
+      await db.collection('leads').insertOne({
+        id: uuidv4(), name: application.name, mobile: application.mobile, email: application.email, city: application.city, state: application.state,
+        serviceInterest: 'Insurance Advisor Registration ('+(partner?.name||'Any')+')',
+        source: 'insurance_application', status:'new',
+        tags:['insurance_advisor', partner?.code || 'unassigned'],
+        insuranceApplicationId: application.id,
+        createdAt: new Date()
+      })
+      return j({ ok: true, application: savedApp, note: 'Your details have been received. The insurance partner will complete KYC, training, exam, activation & commission setup directly.' })
+    }
+    if (route === '/public/insurance-config' && method === 'GET') {
+      const ins = await db.collection('settings').findOne({ key: 'insurance' })
+      return j(ins?.value || {})
+    }
+    if (route === '/public/platform' && method === 'GET') {
+      const plat = await db.collection('settings').findOne({ key: 'platform' })
+      // Only expose safe/public fields
+      const v = plat?.value || {}
+      return j({ b2bRegistrationEnabled: v.b2bRegistrationEnabled !== false, b2cRegistrationEnabled: v.b2cRegistrationEnabled !== false, b2bRegistrationFee: v.b2bRegistrationFee || {}, allowB2BSelfSignup: v.allowB2BSelfSignup !== false, allowB2CSelfSignup: v.allowB2CSelfSignup !== false })
     }
 
     // ===== FACEBOOK WEBHOOK =====
@@ -422,7 +625,8 @@ async function handleRoute(request, { params }) {
       '/audit-logs': 'auditLogs',
       '/activity-logs': 'activityLogs',
       '/files': 'files',
-      '/facebook-logs': 'facebookLeadLogs'
+      '/facebook-logs': 'facebookLeadLogs',
+      '/insurance-applications': 'insuranceApplications'
     }
     // /:key list & create
     for (const [rt, col] of Object.entries(collectionRoutes)) {

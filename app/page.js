@@ -31,7 +31,7 @@ const Home = () => {
     Promise.all([
       api('/public/menus').catch(()=>[]),
       api('/public/categories').catch(()=>[]),
-      api('/public/services').catch(()=>[]),
+      api('/public/services-all').catch(()=>[]),
       api('/public/webinars').catch(()=>[]),
       api('/public/app').catch(()=>({}))
     ]).then(([m,c,s,w,a]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); if (a && a.appName) setApp({ ...app, ...a, logo: a.logo || LOGO_FALLBACK }) })
@@ -339,26 +339,38 @@ function CategoryTabs({ categories, services, onEnquire }) {
         })}
       </div>
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {filtered.map(s => (
-          <Card key={s.id} className="hover:shadow-xl transition border-t-4 border-t-blue-500 hover:border-t-emerald-500">
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="text-3xl w-12 h-12 rounded-xl bg-gradient-to-br from-blue-100 to-orange-100 grid place-items-center">{s.icon}</div>
-                <div>
-                  <CardTitle className="text-base">{s.name}</CardTitle>
-                  <Badge variant="secondary" className="mt-1 text-[10px] uppercase">{s.categorySlug}</Badge>
+        {filtered.map(s => {
+          const b2bOnly = s.serviceType === 'b2b_only'
+          const insLead = s.serviceType === 'insurance_lead'
+          return (
+            <Card key={s.id} className={`hover:shadow-xl transition border-t-4 ${b2bOnly?'border-t-orange-500':'border-t-blue-500'} hover:border-t-emerald-500 relative`}>
+              {b2bOnly && <Badge className="absolute top-2 right-2 bg-orange-500 text-white">Partner Only</Badge>}
+              {insLead && <Badge className="absolute top-2 right-2 bg-emerald-600 text-white">Advisor Lead</Badge>}
+              <CardHeader>
+                <div className="flex items-center gap-3">
+                  <div className="text-3xl w-12 h-12 rounded-xl bg-gradient-to-br from-blue-100 to-orange-100 grid place-items-center">{s.icon}</div>
+                  <div>
+                    <CardTitle className="text-base">{s.name}</CardTitle>
+                    <Badge variant="secondary" className="mt-1 text-[10px] uppercase">{s.categorySlug}</Badge>
+                  </div>
                 </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground line-clamp-2">{s.description}</p>
-              <div className="flex items-center justify-between mt-4">
-                <div className="font-bold text-blue-700">{s.price > 0 ? `₹${s.price}` : 'Enquire'}</div>
-                <Button size="sm" onClick={()=>onEnquire(s)} className="bg-gradient-to-r from-blue-600 to-emerald-500 hover:from-blue-700 hover:to-emerald-600 text-white font-bold">Enquire</Button>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground line-clamp-2">{s.description}</p>
+                <div className="flex items-center justify-between mt-4">
+                  <div className="font-bold text-blue-700">{s.price > 0 ? `₹${s.price}` : (b2bOnly ? 'B2B Partner' : 'Enquire')}</div>
+                  {b2bOnly ? (
+                    <Link href="/register?type=partner"><Button size="sm" className="bg-gradient-to-r from-emerald-500 to-orange-500 text-white font-bold">Become Partner</Button></Link>
+                  ) : insLead ? (
+                    <Link href="/apply/insurance-advisor"><Button size="sm" className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold">Apply Now</Button></Link>
+                  ) : (
+                    <Button size="sm" onClick={()=>onEnquire(s)} className="bg-gradient-to-r from-blue-600 to-emerald-500 hover:from-blue-700 hover:to-emerald-600 text-white font-bold">Enquire</Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )
+        })}
         {filtered.length === 0 && (
           <div className="col-span-full text-center py-12 text-muted-foreground">No services in this category yet. Super Admin can add from /admin.</div>
         )}

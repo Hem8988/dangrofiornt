@@ -47,6 +47,7 @@ function Login() {
           <div><Label>Password</Label><Input type="password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>e.key==='Enter'&&doLogin()}/></div>
           <Button className="w-full bg-gradient-to-r from-blue-600 via-emerald-500 to-orange-500 text-white font-bold" onClick={doLogin} disabled={loading}>{loading?'Signing in...':'Sign in'}</Button>
           <div className="text-xs text-muted-foreground text-center">Demo: admin@dhangro.com / Admin@12345</div>
+          <div className="text-sm text-center border-t pt-3">New here? <Link href="/register" className="font-bold text-blue-700 hover:underline">Create Customer</Link> <span className="text-muted-foreground">or</span> <Link href="/register?type=partner" className="font-bold text-emerald-700 hover:underline">Become Partner</Link></div>
         </CardContent>
       </Card>
     </div>
