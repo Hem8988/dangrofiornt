@@ -1,0 +1,22 @@
+'use client'
+import Link from 'next/link'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+
+function Panel({ title, subtitle, color }) {
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <div className={`h-40 bg-gradient-to-br ${color}`}></div>
+      <div className="container mx-auto px-4 -mt-16">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div><CardTitle className="text-2xl">{title}</CardTitle><p className="text-sm text-muted-foreground mt-1">{subtitle}</p></div>
+            <div className="flex gap-2"><Link href="/"><Button variant="outline">Home</Button></Link><Link href="/login"><Button>Sign in</Button></Link></div>
+          </CardHeader>
+          <CardContent><p className="text-muted-foreground">Distributor scaffold. Retailer onboarding, commission ledger and lead assignment will plug in here.</p></CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}
+export default function Distributor(){return <Panel title="Distributor Panel" subtitle="Manage retailers, commissions and lead assignments." color="from-amber-500 to-orange-500"/>}
