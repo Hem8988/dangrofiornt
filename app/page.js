@@ -6,23 +6,25 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
-import { Menu, X, Download, Phone, Mail, MapPin, Sparkles, ArrowRight } from 'lucide-react'
+import { Menu, X, Download, Phone, Mail, MapPin, Sparkles, ArrowRight, ShieldCheck, Zap, Users, TrendingUp, Award, CheckCircle2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
+
+const LOGO_FALLBACK = 'https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png'
 
 const Home = () => {
   const [menus, setMenus] = useState([])
   const [categories, setCategories] = useState([])
   const [services, setServices] = useState([])
   const [webinars, setWebinars] = useState([])
-  const [app, setApp] = useState({ appName: 'Dhangro', themeColor: '#8b5cf6', tagline: '' })
+  const [app, setApp] = useState({ appName: 'Dhangro', tagline: 'Grow Together, Digitally', logo: LOGO_FALLBACK, poweredBy: 'Lakshya Tax Consultancy Services India Private Limited' })
   const [openMenu, setOpenMenu] = useState(false)
   const [installEvt, setInstallEvt] = useState(null)
   const [leadOpen, setLeadOpen] = useState(false)
-  const [lead, setLead] = useState({ name: '', mobile: '', email: '', city: '', serviceInterest: '' })
+  const [joinOpen, setJoinOpen] = useState(false)
+  const [lead, setLead] = useState({ name:'', mobile:'', email:'', city:'', serviceInterest:'' })
   const [webinarSelected, setWebinarSelected] = useState(null)
 
   useEffect(() => {
@@ -32,7 +34,7 @@ const Home = () => {
       api('/public/services').catch(()=>[]),
       api('/public/webinars').catch(()=>[]),
       api('/public/app').catch(()=>({}))
-    ]).then(([m,c,s,w,a]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); setApp(a && a.appName ? a : { appName: 'Dhangro', themeColor: '#8b5cf6', tagline: 'Fintech • Loans • Insurance • Taxation • Software' }) })
+    ]).then(([m,c,s,w,a]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); if (a && a.appName) setApp({ ...app, ...a, logo: a.logo || LOGO_FALLBACK }) })
     const beforeInstall = (e) => { e.preventDefault(); setInstallEvt(e) }
     window.addEventListener('beforeinstallprompt', beforeInstall)
     return () => window.removeEventListener('beforeinstallprompt', beforeInstall)
@@ -40,9 +42,7 @@ const Home = () => {
 
   const installApp = async () => {
     if (!installEvt) { toast.info('Install prompt not available. Use browser menu → Install App.'); return }
-    installEvt.prompt()
-    await installEvt.userChoice
-    setInstallEvt(null)
+    installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null)
   }
 
   const submitLead = async () => {
@@ -50,128 +50,173 @@ const Home = () => {
     try {
       const payload = { ...lead }
       if (webinarSelected) payload.autoWebinarId = webinarSelected.id
-      const res = await api('/public/lead', { method: 'POST', body: payload })
-      toast.success('Thanks! ' + (res.webinar ? 'You are registered for the webinar.' : 'We will connect with you soon.'))
-      setLeadOpen(false); setLead({ name:'', mobile:'', email:'', city:'', serviceInterest: '' }); setWebinarSelected(null)
+      const res = await api('/public/lead', { method:'POST', body: payload })
+      toast.success(res.webinar ? 'You are registered for the webinar. Check your WhatsApp!' : 'Thanks! Team Dhangro will connect with you soon.')
+      setLeadOpen(false); setLead({ name:'', mobile:'', email:'', city:'', serviceInterest:'' }); setWebinarSelected(null)
     } catch(e){ toast.error(e.message) }
   }
 
-  const openWebinarReg = (w) => { setWebinarSelected(w); setLead(l => ({ ...l, serviceInterest: w.title })); setLeadOpen(true) }
+  const submitJoin = async () => {
+    if (!lead.name || !lead.mobile) { toast.error('Name and mobile are required'); return }
+    try {
+      await api('/public/lead', { method:'POST', body: { ...lead, serviceInterest: 'Become Partner - '+(lead.serviceInterest||'General'), source:'become_partner' } })
+      toast.success('Welcome to Dhangro! Our onboarding team will call you.')
+      setJoinOpen(false); setLead({ name:'', mobile:'', email:'', city:'', serviceInterest:'' })
+    } catch(e){ toast.error(e.message) }
+  }
+
+  const openWebinarReg = (w) => { setWebinarSelected(w); setLead(l=>({ ...l, serviceInterest: w.title })); setLeadOpen(true) }
 
   return (
     <div className="min-h-screen bg-white">
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-white/80 backdrop-blur border-b">
-        <div className="container mx-auto px-4 py-3 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-pink-500 grid place-items-center text-white font-black">D</div>
-            <div>
-              <div className="font-black text-lg leading-none">{app.appName || 'Dhangro'}</div>
-              <div className="text-[10px] text-muted-foreground">MULTI-SERVICE PLATFORM</div>
-            </div>
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b shadow-sm">
+        <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-2 shrink-0">
+            <img src={app.logo || LOGO_FALLBACK} alt="Dhangro" className="h-10 md:h-12 w-auto"/>
           </Link>
-          <nav className="hidden md:flex items-center gap-1">
-            {menus.map(m => (<Link key={m.id} href={m.href} className="px-3 py-2 text-sm font-medium hover:text-violet-600">{m.label}</Link>))}
+          <nav className="hidden lg:flex items-center gap-1">
+            {menus.map(m => (<Link key={m.id} href={m.href} className="px-3 py-2 text-sm font-semibold text-slate-700 hover:text-blue-700 transition">{m.label}</Link>))}
           </nav>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={installApp} className="hidden sm:inline-flex"><Download className="w-4 h-4 mr-1"/>Install App</Button>
-            <Link href="/login"><Button size="sm">Login</Button></Link>
-            <Button variant="ghost" size="icon" className="md:hidden" onClick={()=>setOpenMenu(!openMenu)}>{openMenu? <X className="w-5 h-5"/> : <Menu className="w-5 h-5"/>}</Button>
+            <Button variant="outline" size="sm" onClick={installApp} className="hidden md:inline-flex border-blue-500 text-blue-700 hover:bg-blue-50"><Download className="w-4 h-4 mr-1"/>Install App</Button>
+            <Link href="/login"><Button size="sm" variant="outline" className="border-blue-600 text-blue-700 hover:bg-blue-50 font-bold">Login</Button></Link>
+            <Button size="sm" onClick={()=>setJoinOpen(true)} className="bg-gradient-to-r from-emerald-500 to-orange-500 hover:from-emerald-600 hover:to-orange-600 text-white font-bold shadow-md">Join Dhangro</Button>
+            <Button variant="ghost" size="icon" className="lg:hidden" onClick={()=>setOpenMenu(!openMenu)}>{openMenu? <X className="w-5 h-5"/> : <Menu className="w-5 h-5"/>}</Button>
           </div>
         </div>
         {openMenu && (
-          <div className="md:hidden border-t px-4 py-2 grid gap-1">
-            {menus.map(m => (<Link key={m.id} href={m.href} onClick={()=>setOpenMenu(false)} className="px-3 py-2 rounded hover:bg-muted">{m.label}</Link>))}
-            <Button variant="outline" size="sm" onClick={installApp}><Download className="w-4 h-4 mr-1"/>Install Dhangro App</Button>
+          <div className="lg:hidden border-t px-4 py-2 grid gap-1">
+            {menus.map(m => (<Link key={m.id} href={m.href} onClick={()=>setOpenMenu(false)} className="px-3 py-2 rounded hover:bg-blue-50 font-medium">{m.label}</Link>))}
+            <Button variant="outline" size="sm" onClick={installApp} className="border-blue-500 text-blue-700"><Download className="w-4 h-4 mr-1"/>Install Dhangro App</Button>
           </div>
         )}
       </header>
 
       {/* Hero */}
       <section className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-violet-600 via-fuchsia-500 to-pink-500"></div>
-        <div className="absolute inset-0 opacity-30" style={{backgroundImage:'radial-gradient(circle at 20% 20%, #fff 1px, transparent 1px), radial-gradient(circle at 80% 60%, #fff 1px, transparent 1px)', backgroundSize:'40px 40px'}}></div>
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-700 via-emerald-500 to-orange-500"></div>
+        <div className="absolute inset-0 opacity-25" style={{backgroundImage:'radial-gradient(circle at 20% 20%, #fff 1px, transparent 1px), radial-gradient(circle at 80% 60%, #fff 1px, transparent 1px)', backgroundSize:'40px 40px'}}></div>
+        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-orange-400/30 blur-3xl"></div>
+        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-blue-500/40 blur-3xl"></div>
         <div className="relative container mx-auto px-4 py-16 md:py-24 text-white">
           <div className="max-w-3xl">
-            <Badge className="bg-white/20 text-white border-white/30 hover:bg-white/30"><Sparkles className="w-3 h-3 mr-1"/> India’s next-gen fintech marketplace</Badge>
-            <h1 className="mt-4 text-4xl md:text-6xl font-black leading-tight">One platform for <span className="underline decoration-yellow-300">Fintech, Loans, Insurance, Taxation & Software</span></h1>
-            <p className="mt-4 text-lg text-white/90 max-w-2xl">{app.tagline || 'Fintech • Loans • Insurance • Taxation • Software • Advisor Academy — all controlled dynamically from your Super Admin.'}</p>
+            <Badge className="bg-white/20 text-white border-white/30 hover:bg-white/30"><Sparkles className="w-3 h-3 mr-1"/> India’s next-gen fintech partner network</Badge>
+            <h1 className="mt-4 text-4xl md:text-6xl font-black leading-tight">{app.tagline || 'Grow Together, Digitally'}</h1>
+            <p className="mt-4 text-lg text-white/95 max-w-2xl">Fintech • Loans • Insurance • Taxation • Software • Academy — one platform, 1000+ partners, complete digital operations.</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button size="lg" onClick={()=>setLeadOpen(true)} className="bg-white text-violet-700 hover:bg-yellow-300 hover:text-black">Get Started <ArrowRight className="w-4 h-4 ml-1"/></Button>
-              <Button size="lg" variant="outline" onClick={installApp} className="bg-transparent border-white text-white hover:bg-white hover:text-violet-700"><Download className="w-4 h-4 mr-1"/>Install Dhangro App</Button>
+              <Button size="lg" onClick={()=>setJoinOpen(true)} className="bg-white text-blue-700 hover:bg-orange-100 font-bold shadow-lg">Join Dhangro <ArrowRight className="w-4 h-4 ml-1"/></Button>
+              <Button size="lg" variant="outline" onClick={installApp} className="bg-transparent border-2 border-white text-white hover:bg-white hover:text-blue-700 font-bold"><Download className="w-4 h-4 mr-1"/>Install Dhangro App</Button>
+            </div>
+            <div className="mt-8 flex flex-wrap gap-6 text-sm">
+              <div className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> 100% Digital Onboarding</div>
+              <div className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> Instant Payouts</div>
+              <div className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> Trusted by 1000+ Partners</div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Stats strip */}
+      <section className="bg-white border-b">
+        <div className="container mx-auto px-4 py-8 grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[{icon:Users, num:'10K+', lbl:'Active Users', c:'text-blue-600'}, {icon:TrendingUp, num:services.length+'+', lbl:'Services', c:'text-emerald-600'}, {icon:Award, num:'50+', lbl:'Cities', c:'text-orange-600'}, {icon:ShieldCheck, num:'99.9%', lbl:'Uptime', c:'text-blue-600'}].map((s,i)=>(
+            <div key={i} className="text-center">
+              <s.icon className={`w-8 h-8 mx-auto ${s.c}`}/>
+              <div className="text-3xl font-black mt-1">{s.num}</div>
+              <div className="text-xs text-muted-foreground uppercase tracking-wide">{s.lbl}</div>
+            </div>
+          ))}
         </div>
       </section>
 
       {/* Categories */}
       <section className="py-16 container mx-auto px-4">
         <div className="text-center mb-10">
-          <h2 className="text-3xl md:text-4xl font-black">Explore Categories</h2>
-          <p className="text-muted-foreground mt-2">Everything managed dynamically by Super Admin</p>
+          <div className="inline-block"><span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold uppercase tracking-wider">Categories</span></div>
+          <h2 className="text-3xl md:text-4xl font-black mt-3">Everything you need to grow</h2>
+          <p className="text-muted-foreground mt-2">Managed dynamically by Super Admin</p>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {categories.map(c => (
-            <Link key={c.id} href={`/#services`} className="group">
-              <div className="rounded-2xl p-5 h-full text-center border hover:shadow-xl transition-all hover:-translate-y-1" style={{background: `linear-gradient(135deg, ${c.color||'#8b5cf6'}22, ${c.color||'#8b5cf6'}05)`}}>
-                <div className="text-4xl mb-2">{c.icon}</div>
-                <div className="font-bold">{c.name}</div>
-              </div>
-            </Link>
-          ))}
+          {categories.map((c,i) => {
+            const gradients = ['from-blue-500 to-blue-600', 'from-emerald-500 to-teal-600', 'from-orange-500 to-red-500', 'from-blue-600 to-emerald-500', 'from-emerald-500 to-orange-500', 'from-orange-500 to-blue-600']
+            const grad = gradients[i % gradients.length]
+            return (
+              <Link key={c.id} href="#services" className="group">
+                <div className={`rounded-2xl p-5 h-full text-center bg-gradient-to-br ${grad} text-white shadow-md hover:shadow-2xl transition-all hover:-translate-y-1`}>
+                  <div className="text-4xl mb-2">{c.icon}</div>
+                  <div className="font-bold">{c.name}</div>
+                </div>
+              </Link>
+            )
+          })}
         </div>
       </section>
 
       {/* Services */}
-      <section id="services" className="py-16 bg-gradient-to-b from-violet-50 to-white">
+      <section id="services" className="py-16 bg-gradient-to-b from-blue-50 via-white to-orange-50">
         <div className="container mx-auto px-4">
           <div className="text-center mb-10">
-            <h2 className="text-3xl md:text-4xl font-black">All Services</h2>
-            <p className="text-muted-foreground mt-2">{services.length} services live — all dynamic from Super Admin</p>
+            <div className="inline-block"><span className="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold uppercase tracking-wider">Services</span></div>
+            <h2 className="text-3xl md:text-4xl font-black mt-3">All Dhangro Services</h2>
+            <p className="text-muted-foreground mt-2">{services.length} services live across {categories.length} categories — all dynamic from Super Admin</p>
           </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {services.map(s => (
-              <Card key={s.id} className="hover:shadow-lg transition">
-                <CardHeader>
-                  <div className="flex items-center gap-3">
-                    <div className="text-3xl">{s.icon}</div>
-                    <div>
-                      <CardTitle className="text-base">{s.name}</CardTitle>
-                      <Badge variant="secondary" className="mt-1 text-[10px] uppercase">{s.categorySlug}</Badge>
+          <CategoryTabs categories={categories} services={services} onEnquire={(s)=>{ setLead(l=>({ ...l, serviceInterest: s.name })); setLeadOpen(true) }}/>
+        </div>
+      </section>
+
+      {/* Become Partner */}
+      <section id="partner" className="py-16">
+        <div className="container mx-auto px-4">
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-emerald-500 to-orange-500 p-8 md:p-14 text-white shadow-2xl">
+            <div className="absolute -top-16 -right-16 w-72 h-72 rounded-full bg-white/10 blur-3xl"></div>
+            <div className="absolute -bottom-16 -left-16 w-72 h-72 rounded-full bg-white/10 blur-3xl"></div>
+            <div className="relative grid md:grid-cols-2 gap-8 items-center">
+              <div>
+                <Badge className="bg-white/20 text-white border-white/30"><Zap className="w-3 h-3 mr-1"/> Become Partner</Badge>
+                <h2 className="mt-3 text-3xl md:text-4xl font-black">Start Earning with Dhangro Today</h2>
+                <p className="mt-3 text-white/90">Join as a Retailer, Advisor or Distributor. Offer 50+ digital services in your area — earn attractive commissions on every transaction.</p>
+                <ul className="mt-4 space-y-2 text-sm">
+                  <li className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> Zero setup cost</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> Instant activation</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> Free training via Dhangro Academy</li>
+                </ul>
+                <Button size="lg" onClick={()=>setJoinOpen(true)} className="mt-6 bg-white text-blue-700 hover:bg-orange-100 font-bold shadow-lg">Become Partner <ArrowRight className="w-4 h-4 ml-1"/></Button>
+              </div>
+              <div className="hidden md:block">
+                <div className="grid grid-cols-2 gap-3">
+                  {[{n:'Retailer',d:'Serve customers in your shop', c:'from-blue-400/30'},{n:'Advisor',d:'Sell insurance & loans', c:'from-emerald-400/30'},{n:'Distributor',d:'Build a retailer network', c:'from-orange-400/30'},{n:'Whitelabel',d:'Your own branded platform', c:'from-blue-500/30'}].map((r,i)=>(
+                    <div key={i} className={`rounded-2xl p-4 bg-gradient-to-br ${r.c} to-white/5 border border-white/20 backdrop-blur`}>
+                      <div className="font-bold">{r.n}</div>
+                      <div className="text-xs text-white/80 mt-1">{r.d}</div>
                     </div>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground line-clamp-2">{s.description}</p>
-                  <div className="flex items-center justify-between mt-4">
-                    <div className="font-bold">{s.price > 0 ? `₹${s.price}` : 'Enquire'}</div>
-                    <Button size="sm" onClick={()=>{ setLead(l=>({ ...l, serviceInterest: s.name })); setLeadOpen(true) }}>Enquire</Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Webinars */}
       {webinars.length > 0 && (
-        <section className="py-16 container mx-auto px-4">
+        <section id="academy" className="py-16 container mx-auto px-4">
           <div className="text-center mb-10">
-            <h2 className="text-3xl md:text-4xl font-black">Upcoming Webinars</h2>
-            <p className="text-muted-foreground mt-2">Register free — auto-reminders on WhatsApp / SMS / Email</p>
+            <div className="inline-block"><span className="px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold uppercase tracking-wider">Dhangro Academy</span></div>
+            <h2 className="text-3xl md:text-4xl font-black mt-3">Upcoming Free Webinars</h2>
+            <p className="text-muted-foreground mt-2">Register free — auto reminders on WhatsApp / SMS / Email</p>
           </div>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
             {webinars.map(w => (
-              <Card key={w.id} className="border-2 border-violet-200">
+              <Card key={w.id} className="border-2 border-emerald-200 hover:border-orange-400 transition">
                 <CardHeader>
-                  <Badge className="w-fit bg-violet-100 text-violet-700">{w.platform || 'Zoom'}</Badge>
+                  <Badge className="w-fit bg-emerald-100 text-emerald-700">{w.platform || 'Zoom'}</Badge>
                   <CardTitle className="mt-2">{w.title}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground">{w.description}</p>
                   <div className="mt-3 text-sm"><b>{w.date}</b> • {w.time} • {w.duration || 60} min</div>
-                  <Button className="mt-4 w-full" onClick={()=>openWebinarReg(w)}>Register Free</Button>
+                  <Button className="mt-4 w-full bg-gradient-to-r from-blue-600 to-orange-500 hover:from-blue-700 hover:to-orange-600 text-white font-bold" onClick={()=>openWebinarReg(w)}>Register Free</Button>
                 </CardContent>
               </Card>
             ))}
@@ -179,15 +224,21 @@ const Home = () => {
         </section>
       )}
 
-      {/* Contact / Footer */}
+      {/* Contact strip */}
+      <section id="contact" className="py-14 bg-gradient-to-r from-blue-700 via-emerald-600 to-orange-500 text-white">
+        <div className="container mx-auto px-4 grid md:grid-cols-3 gap-6">
+          <div className="flex items-start gap-3"><Phone className="w-6 h-6 shrink-0 text-orange-200"/><div><div className="font-bold">Call Us</div><div className="text-white/90">+91 99177 55860</div></div></div>
+          <div className="flex items-start gap-3"><Mail className="w-6 h-6 shrink-0 text-orange-200"/><div><div className="font-bold">Email Us</div><div className="text-white/90">info@dhangro.com</div></div></div>
+          <div className="flex items-start gap-3"><MapPin className="w-6 h-6 shrink-0 text-orange-200"/><div><div className="font-bold">Visit Us</div><div className="text-white/90">Bazpur, Udham Singh Nagar,<br/>Uttarakhand – 262401</div></div></div>
+        </div>
+      </section>
+
+      {/* Footer */}
       <footer className="bg-slate-900 text-white py-14">
         <div className="container mx-auto px-4 grid md:grid-cols-4 gap-8">
           <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-pink-500 grid place-items-center text-white font-black">D</div>
-              <div className="font-black text-xl">{app.appName || 'Dhangro'}</div>
-            </div>
-            <p className="text-sm text-white/70">Multi-service fintech, insurance, loans, taxation, software marketplace.</p>
+            <img src={app.logo || LOGO_FALLBACK} alt="Dhangro" className="h-12 w-auto bg-white rounded-lg p-1 mb-3"/>
+            <p className="text-sm text-white/70">{app.tagline || 'Grow Together, Digitally'} — India’s multi-service fintech, insurance, loans, taxation, software partner network.</p>
           </div>
           <div>
             <div className="font-bold mb-3">Contact</div>
@@ -200,29 +251,29 @@ const Home = () => {
           <div>
             <div className="font-bold mb-3">Quick Links</div>
             <ul className="space-y-2 text-sm text-white/80">
-              {menus.slice(0,6).map(m => <li key={m.id}><Link href={m.href} className="hover:text-white">{m.label}</Link></li>)}
+              {menus.slice(0,6).map(m => <li key={m.id}><Link href={m.href} className="hover:text-orange-300">{m.label}</Link></li>)}
             </ul>
           </div>
           <div>
             <div className="font-bold mb-3">Panels</div>
             <ul className="space-y-2 text-sm text-white/80">
-              <li><Link href="/admin" className="hover:text-white">Super Admin</Link></li>
-              <li><Link href="/whitelabel" className="hover:text-white">Whitelabel Admin</Link></li>
-              <li><Link href="/distributor" className="hover:text-white">Distributor</Link></li>
-              <li><Link href="/retailer" className="hover:text-white">Retailer/Advisor</Link></li>
+              <li><Link href="/admin" className="hover:text-orange-300">Super Admin</Link></li>
+              <li><Link href="/whitelabel" className="hover:text-orange-300">Whitelabel Admin</Link></li>
+              <li><Link href="/distributor" className="hover:text-orange-300">Distributor</Link></li>
+              <li><Link href="/retailer" className="hover:text-orange-300">Retailer/Advisor</Link></li>
             </ul>
           </div>
         </div>
-        <div className="container mx-auto px-4 mt-10 pt-6 border-t border-white/10 text-sm text-white/60 flex flex-wrap justify-between">
+        <div className="container mx-auto px-4 mt-10 pt-6 border-t border-white/10 text-sm text-white/60 flex flex-wrap justify-between items-center gap-2">
           <div>© {new Date().getFullYear()} Dhangro. All rights reserved.</div>
-          <div>Powered by Dhangro Platform</div>
+          <div className="text-white/80">Powered by <span className="font-bold text-orange-300">{app.poweredBy || 'Lakshya Tax Consultancy Services India Private Limited'}</span></div>
         </div>
       </footer>
 
       {/* Lead Dialog */}
       <Dialog open={leadOpen} onOpenChange={setLeadOpen}>
         <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>{webinarSelected ? `Register: ${webinarSelected.title}` : 'Get Started with Dhangro'}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{webinarSelected ? `Register: ${webinarSelected.title}` : 'Enquire with Dhangro'}</DialogTitle></DialogHeader>
           <div className="grid gap-3 mt-2">
             <div><Label>Name*</Label><Input value={lead.name} onChange={e=>setLead({...lead, name:e.target.value})}/></div>
             <div className="grid grid-cols-2 gap-3">
@@ -233,7 +284,26 @@ const Home = () => {
               <div><Label>City</Label><Input value={lead.city} onChange={e=>setLead({...lead, city:e.target.value})}/></div>
               <div><Label>Interested In</Label><Input value={lead.serviceInterest} onChange={e=>setLead({...lead, serviceInterest:e.target.value})}/></div>
             </div>
-            <Button className="mt-2" onClick={submitLead}>Submit</Button>
+            <Button className="mt-2 bg-gradient-to-r from-blue-600 to-orange-500 text-white font-bold" onClick={submitLead}>Submit</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Join Dhangro Dialog */}
+      <Dialog open={joinOpen} onOpenChange={setJoinOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Join Dhangro as a Partner</DialogTitle></DialogHeader>
+          <div className="grid gap-3 mt-2">
+            <div><Label>Full Name*</Label><Input value={lead.name} onChange={e=>setLead({...lead, name:e.target.value})}/></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Mobile*</Label><Input value={lead.mobile} onChange={e=>setLead({...lead, mobile:e.target.value})}/></div>
+              <div><Label>Email</Label><Input value={lead.email} onChange={e=>setLead({...lead, email:e.target.value})}/></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>City</Label><Input value={lead.city} onChange={e=>setLead({...lead, city:e.target.value})}/></div>
+              <div><Label>Partner Type</Label><Input placeholder="Retailer / Advisor / Distributor" value={lead.serviceInterest} onChange={e=>setLead({...lead, serviceInterest:e.target.value})}/></div>
+            </div>
+            <Button className="mt-2 bg-gradient-to-r from-emerald-500 to-orange-500 text-white font-bold" onClick={submitJoin}>Join Now</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -243,3 +313,56 @@ const Home = () => {
 
 function App() { return <Home /> }
 export default App
+
+function CategoryTabs({ categories, services, onEnquire }) {
+  const [active, setActive] = useState('all')
+  useEffect(() => {
+    if (active === 'all' && categories.length && !services.length) return
+  }, [categories, services])
+
+  const filtered = active === 'all' ? services : services.filter(s => s.categorySlug === active)
+
+  return (
+    <div>
+      <div className="flex flex-wrap justify-center gap-2 mb-8">
+        <button onClick={()=>setActive('all')} className={`px-4 py-2 rounded-full text-sm font-bold transition ${active==='all'?'bg-gradient-to-r from-blue-600 via-emerald-500 to-orange-500 text-white shadow-lg':'bg-white text-slate-700 border border-slate-200 hover:border-blue-500'}`}>
+          All Services <span className="ml-1 opacity-75">({services.length})</span>
+        </button>
+        {categories.map(c => {
+          const count = services.filter(s => s.categorySlug === c.slug).length
+          const isActive = active === c.slug
+          return (
+            <button key={c.id} onClick={()=>setActive(c.slug)} className={`px-4 py-2 rounded-full text-sm font-bold transition ${isActive?'bg-gradient-to-r from-blue-600 to-orange-500 text-white shadow-lg':'bg-white text-slate-700 border border-slate-200 hover:border-blue-500'}`}>
+              <span className="mr-1">{c.icon}</span> {c.name} <span className="ml-1 opacity-75">({count})</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        {filtered.map(s => (
+          <Card key={s.id} className="hover:shadow-xl transition border-t-4 border-t-blue-500 hover:border-t-emerald-500">
+            <CardHeader>
+              <div className="flex items-center gap-3">
+                <div className="text-3xl w-12 h-12 rounded-xl bg-gradient-to-br from-blue-100 to-orange-100 grid place-items-center">{s.icon}</div>
+                <div>
+                  <CardTitle className="text-base">{s.name}</CardTitle>
+                  <Badge variant="secondary" className="mt-1 text-[10px] uppercase">{s.categorySlug}</Badge>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground line-clamp-2">{s.description}</p>
+              <div className="flex items-center justify-between mt-4">
+                <div className="font-bold text-blue-700">{s.price > 0 ? `₹${s.price}` : 'Enquire'}</div>
+                <Button size="sm" onClick={()=>onEnquire(s)} className="bg-gradient-to-r from-blue-600 to-emerald-500 hover:from-blue-700 hover:to-emerald-600 text-white font-bold">Enquire</Button>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+        {filtered.length === 0 && (
+          <div className="col-span-full text-center py-12 text-muted-foreground">No services in this category yet. Super Admin can add from /admin.</div>
+        )}
+      </div>
+    </div>
+  )
+}

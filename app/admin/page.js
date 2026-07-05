@@ -116,8 +116,8 @@ function Admin() {
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-pink-500 grid place-items-center text-white font-black">D</div>
-              <div><div className="font-black leading-none">Dhangro</div><div className="text-[10px] text-muted-foreground">SUPER ADMIN</div></div>
+              <img src="https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png" alt="Dhangro" className="h-10 w-auto"/>
+              <Badge variant="outline" className="border-blue-500 text-blue-700 font-bold">SUPER ADMIN</Badge>
             </Link>
           </div>
           <div className="flex items-center gap-3">

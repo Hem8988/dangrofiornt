@@ -5,15 +5,20 @@ import crypto from 'crypto'
 
 let client
 let db
+let connectingPromise
 
 async function connectToMongo() {
-  if (!client) {
-    client = new MongoClient(process.env.MONGO_URL)
-    await client.connect()
-    db = client.db(process.env.DB_NAME)
-    await ensureSeed(db)
+  if (db) return db
+  if (!connectingPromise) {
+    connectingPromise = (async () => {
+      client = new MongoClient(process.env.MONGO_URL)
+      await client.connect()
+      db = client.db(process.env.DB_NAME)
+      await ensureSeed(db)
+      return db
+    })()
   }
-  return db
+  return connectingPromise
 }
 
 function hashPassword(password, salt) {
@@ -142,6 +147,116 @@ async function ensureSeed(db) {
   // audit log
   await db.collection('auditLogs').createIndex({ createdAt: -1 }).catch(()=>{})
   await db.collection('sessions').createIndex({ token: 1 }).catch(()=>{})
+
+  // Branding upgrade (idempotent) - blue/green/orange like the logo
+  const brand = {
+    appName: 'Dhangro',
+    themeColor: '#1d4ed8',
+    logo: 'https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png',
+    tagline: 'Grow Together, Digitally',
+    poweredBy: 'Lakshya Tax Consultancy Services India Private Limited',
+    brandingVersion: 2
+  }
+  const appDoc = await db.collection('settings').findOne({ key: 'app' })
+  if (!appDoc || appDoc.value?.brandingVersion !== 2) {
+    await db.collection('settings').updateOne({ key: 'app' }, { $set: { key: 'app', value: { ...(appDoc?.value||{}), ...brand }, updatedAt: new Date() } }, { upsert: true })
+  }
+  // Menus upgrade
+  const currentMenus = await db.collection('menus').find({}).toArray()
+  const hasBecome = currentMenus.some(m => m.label === 'Become Partner')
+  if (!hasBecome) {
+    await db.collection('menus').deleteMany({})
+    const items = [
+      { label: 'Home', href: '/', order: 1 },
+      { label: 'Services', href: '/#services', order: 2 },
+      { label: 'Academy', href: '/#academy', order: 3 },
+      { label: 'Software', href: '/#software', order: 4 },
+      { label: 'Become Partner', href: '/#partner', order: 5 },
+      { label: 'Contact', href: '/#contact', order: 6 }
+    ]
+    await db.collection('menus').insertMany(items.map(m => ({ id: uuidv4(), ...m, active: true, createdAt: new Date() })))
+  }
+
+  // Expand services (idempotent) - many sub-services per category, controlled by Super Admin later
+  const svcFlag = await db.collection('settings').findOne({ key: 'servicesSeedVersion' })
+  if (!svcFlag || svcFlag.value !== 2) {
+    const catMap = {}
+    for (const c of await db.collection('categories').find({}).toArray()) catMap[c.slug] = c.id
+    const expand = [
+      // Fintech
+      { name:'AEPS (Aadhaar Enabled Payment)', slug:'aeps', cat:'fintech', icon:'🏧', price:0, desc:'Instant cash withdrawal using Aadhaar & fingerprint' },
+      { name:'DMT (Domestic Money Transfer)', slug:'dmt', cat:'fintech', icon:'💸', price:0, desc:'Send money to any bank account across India' },
+      { name:'BBPS Bill Payment', slug:'bbps', cat:'fintech', icon:'🧾', price:0, desc:'Electricity, water, gas, DTH, broadband bill payments' },
+      { name:'Mobile / DTH Recharge', slug:'recharge', cat:'fintech', icon:'📱', price:0, desc:'Prepaid, postpaid, DTH recharge with best commission' },
+      { name:'Mini ATM (M-ATM)', slug:'mini-atm', cat:'fintech', icon:'💳', price:0, desc:'Card swipe cash withdrawal & balance enquiry' },
+      { name:'PAN Card Services (UTI/NSDL)', slug:'pan-card', cat:'fintech', icon:'🪪', price:107, desc:'New PAN, correction, reprint' },
+      { name:'UPI QR / Payment Gateway', slug:'upi-qr', cat:'fintech', icon:'🔲', price:0, desc:'Accept payments via QR & payment link' },
+      { name:'Micro ATM', slug:'micro-atm', cat:'fintech', icon:'🏦', price:0, desc:'Portable micro ATM for cash-out' },
+      // Loans
+      { name:'Personal Loan', slug:'personal-loan', cat:'loans', icon:'📄', price:0, desc:'Unsecured personal loan up to ₹25 Lakhs' },
+      { name:'Business Loan', slug:'business-loan', cat:'loans', icon:'🏢', price:0, desc:'MSME & business loan up to ₹50 Lakhs' },
+      { name:'Home Loan', slug:'home-loan', cat:'loans', icon:'🏠', price:0, desc:'Home loan & balance transfer' },
+      { name:'Credit Card', slug:'credit-card', cat:'loans', icon:'💳', price:0, desc:'Instant credit card from top banks' },
+      { name:'Gold Loan', slug:'gold-loan', cat:'loans', icon:'🥇', price:0, desc:'Fast gold loan disbursal' },
+      { name:'Loan Against Property (LAP)', slug:'lap', cat:'loans', icon:'🏘️', price:0, desc:'Loan against residential / commercial property' },
+      { name:'Car Loan', slug:'car-loan', cat:'loans', icon:'🚗', price:0, desc:'New & used car loan' },
+      { name:'Two Wheeler Loan', slug:'two-wheeler-loan', cat:'loans', icon:'🏍️', price:0, desc:'Bike & scooter loan' },
+      { name:'Education Loan', slug:'education-loan', cat:'loans', icon:'🎒', price:0, desc:'Higher education loan India / abroad' },
+      // Insurance
+      { name:'Health Insurance', slug:'health-insurance', cat:'insurance', icon:'❤️', price:0, desc:'Family floater & individual health plans' },
+      { name:'Motor Insurance (Car)', slug:'car-insurance', cat:'insurance', icon:'🚙', price:0, desc:'Comprehensive & third-party car insurance' },
+      { name:'Two-Wheeler Insurance', slug:'bike-insurance', cat:'insurance', icon:'🛵', price:0, desc:'Bike insurance renewal & new' },
+      { name:'Life Insurance', slug:'life-insurance', cat:'insurance', icon:'🕊️', price:0, desc:'Traditional & ULIP plans' },
+      { name:'Term Insurance', slug:'term-insurance', cat:'insurance', icon:'🛡️', price:0, desc:'Pure protection term plans' },
+      { name:'Travel Insurance', slug:'travel-insurance', cat:'insurance', icon:'✈️', price:0, desc:'Domestic & international travel cover' },
+      { name:'Shop / Commercial Insurance', slug:'shop-insurance', cat:'insurance', icon:'🏪', price:0, desc:'Shop, office & commercial policy' },
+      { name:'Crop / Cattle Insurance', slug:'crop-insurance', cat:'insurance', icon:'🌾', price:0, desc:'Farmer crop & livestock insurance' },
+      // Taxation
+      { name:'ITR Filing (Salaried)', slug:'itr-salaried', cat:'taxation', icon:'🧾', price:499, desc:'Income tax return for salaried individuals' },
+      { name:'ITR Filing (Business)', slug:'itr-business', cat:'taxation', icon:'📊', price:1499, desc:'ITR for business & professionals' },
+      { name:'GST Registration', slug:'gst-registration', cat:'taxation', icon:'📋', price:999, desc:'New GST number in 3-7 days' },
+      { name:'GST Return Filing', slug:'gst-return', cat:'taxation', icon:'📑', price:599, desc:'Monthly / quarterly GST returns' },
+      { name:'TDS Return Filing', slug:'tds-return', cat:'taxation', icon:'📈', price:799, desc:'Quarterly TDS return filing' },
+      { name:'Company Registration (Pvt Ltd)', slug:'company-registration', cat:'taxation', icon:'🏛️', price:6999, desc:'Private limited company incorporation' },
+      { name:'MSME / Udyam Registration', slug:'msme', cat:'taxation', icon:'🏭', price:499, desc:'Udyam / MSME certificate' },
+      { name:'Trademark Registration', slug:'trademark', cat:'taxation', icon:'®️', price:2999, desc:'Trademark filing & prosecution' },
+      { name:'FSSAI License', slug:'fssai', cat:'taxation', icon:'🍽️', price:1499, desc:'Food license for restaurants & retailers' },
+      { name:'Import Export Code (IEC)', slug:'iec', cat:'taxation', icon:'🚢', price:1499, desc:'IEC for imports & exports' },
+      // Software
+      { name:'GST Billing Software', slug:'billing-software', cat:'software', icon:'🧮', price:4999, desc:'Complete GST billing for retailers - yearly' },
+      { name:'Retail POS System', slug:'retail-pos', cat:'software', icon:'🛒', price:5999, desc:'Point-of-sale for retail store' },
+      { name:'Restaurant POS', slug:'restaurant-pos', cat:'software', icon:'🍔', price:6999, desc:'KOT, tables, online orders POS' },
+      { name:'CRM Software', slug:'crm-software', cat:'software', icon:'📇', price:2999, desc:'Sales CRM with WhatsApp integration' },
+      { name:'School / Institute ERP', slug:'school-erp', cat:'software', icon:'🏫', price:9999, desc:'School management ERP yearly' },
+      // Academy
+      { name:'Dhangro Advisor Certification', slug:'advisor-cert', cat:'academy', icon:'🎯', price:1999, desc:'Become certified Dhangro advisor' },
+      { name:'IRDA Insurance Advisor Course', slug:'irda-course', cat:'academy', icon:'📘', price:1499, desc:'IRDA exam prep + IC38' },
+      { name:'GST Practitioner Course', slug:'gst-course', cat:'academy', icon:'📗', price:2499, desc:'Become certified GST practitioner' },
+      { name:'Digital Marketing Course', slug:'dm-course', cat:'academy', icon:'📢', price:3999, desc:'Facebook & Google ads for local business' },
+      { name:'Income Tax Practitioner Course', slug:'itp-course', cat:'academy', icon:'📕', price:2999, desc:'Learn ITR filing professionally' }
+    ]
+    const existing = await db.collection('services').find({}).toArray()
+    const existingSlugs = new Set(existing.map(s => s.slug))
+    const toInsert = expand.filter(s => !existingSlugs.has(s.slug)).map(s => ({
+      id: uuidv4(),
+      name: s.name, slug: s.slug,
+      categoryId: catMap[s.cat] || null,
+      categorySlug: s.cat,
+      icon: s.icon, banner: '', description: s.desc, price: s.price,
+      commission: { type:'flat', value:0 },
+      requiredDocuments: [], formFields: [],
+      statusWorkflow: ['new','in_review','approved','rejected','completed'],
+      apiMapping: '', externalUrl: '',
+      active: true, showOnWebsite: true, showByRole:['all'],
+      seoTitle: s.name + ' - Dhangro',
+      seoDescription: s.desc,
+      createdAt: new Date()
+    }))
+    if (toInsert.length) await db.collection('services').insertMany(toInsert)
+    await db.collection('settings').updateOne({ key: 'servicesSeedVersion' }, { $set: { key:'servicesSeedVersion', value: 2, updatedAt: new Date() } }, { upsert: true })
+  }
+
+
 }
 
 function cors(res) {

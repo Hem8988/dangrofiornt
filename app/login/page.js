@@ -10,6 +10,8 @@ import { toast } from 'sonner'
 import { api, setToken, setUser } from '@/lib/api'
 import Link from 'next/link'
 
+const LOGO = 'https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png'
+
 function Login() {
   const router = useRouter()
   const [email, setEmail] = useState('admin@dhangro.com')
@@ -31,21 +33,20 @@ function Login() {
   }
 
   return (
-    <div className="min-h-screen grid place-items-center bg-gradient-to-br from-violet-500 via-fuchsia-500 to-pink-500 p-4">
-      <Card className="w-full max-w-md">
+    <div className="min-h-screen grid place-items-center bg-gradient-to-br from-blue-700 via-emerald-500 to-orange-500 p-4 relative overflow-hidden">
+      <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-orange-400/40 blur-3xl"></div>
+      <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-blue-500/40 blur-3xl"></div>
+      <Card className="w-full max-w-md relative shadow-2xl">
         <CardHeader>
-          <Link href="/" className="flex items-center gap-2 mb-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-pink-500 grid place-items-center text-white font-black">D</div>
-            <div className="font-black">Dhangro</div>
-          </Link>
+          <Link href="/" className="flex items-center gap-2 mb-2"><img src={LOGO} alt="Dhangro" className="h-12 w-auto"/></Link>
           <CardTitle>Sign in</CardTitle>
-          <p className="text-sm text-muted-foreground">Super Admin, Whitelabel, Distributor, Retailer/Advisor</p>
+          <p className="text-sm text-muted-foreground">Super Admin • Whitelabel • Distributor • Retailer/Advisor</p>
         </CardHeader>
         <CardContent className="space-y-3">
           <div><Label>Email</Label><Input value={email} onChange={e=>setEmail(e.target.value)}/></div>
           <div><Label>Password</Label><Input type="password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>e.key==='Enter'&&doLogin()}/></div>
-          <Button className="w-full" onClick={doLogin} disabled={loading}>{loading?'Signing in...':'Sign in'}</Button>
-          <div className="text-xs text-muted-foreground">Demo: admin@dhangro.com / Admin@12345</div>
+          <Button className="w-full bg-gradient-to-r from-blue-600 via-emerald-500 to-orange-500 text-white font-bold" onClick={doLogin} disabled={loading}>{loading?'Signing in...':'Sign in'}</Button>
+          <div className="text-xs text-muted-foreground text-center">Demo: admin@dhangro.com / Admin@12345</div>
         </CardContent>
       </Card>
     </div>
