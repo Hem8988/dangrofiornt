@@ -137,7 +137,12 @@ function Admin() {
               <TabsTrigger value="gromo">GroMo/IndiaSales</TabsTrigger>
               <TabsTrigger value="loan-products">Loan Products</TabsTrigger>
               <TabsTrigger value="loan-leads">Loan CRM</TabsTrigger>
-              <TabsTrigger value="reports">Reports</TabsTrigger>
+              <TabsTrigger value="accounting">Accounting</TabsTrigger>
+              <TabsTrigger value="tally">Tally XML</TabsTrigger>
+              <TabsTrigger value="invoices">Invoices</TabsTrigger>
+              <TabsTrigger value="agreements">Agreements</TabsTrigger>
+              <TabsTrigger value="advreports">Advanced Reports</TabsTrigger>
+              <TabsTrigger value="reports">CSV Exports</TabsTrigger>
               <TabsTrigger value="services">Services</TabsTrigger>
               <TabsTrigger value="categories">Categories</TabsTrigger>
               <TabsTrigger value="menus">Menus</TabsTrigger>
@@ -207,6 +212,11 @@ function Admin() {
             columns={[{key:'createdAt',label:'When',render:it=><span>{new Date(it.createdAt).toLocaleString()}</span>},{key:'firstName',label:'Name',render:it=><span>{it.firstName} {it.lastName}</span>},{key:'phoneNumber',label:'Mobile'},{key:'product',label:'Product'},{key:'status',label:'Status',render:it=><Badge variant={['redirect_generated','offer_available','approved','commission_paid'].includes(it.status)?'default':it.status==='rejected'?'destructive':'secondary'}>{it.status}</Badge>},{key:'gromoLeadId',label:'GroMo Lead'},{key:'redirectUrl',label:'Redirect',render:it=>it.redirectUrl?<a href={it.redirectUrl} target="_blank" rel="noreferrer" className="text-blue-600 underline text-xs">Open</a>:''}]}
             formFields={[{key:'firstName',label:'First Name'},{key:'lastName',label:'Last Name'},{key:'phoneNumber',label:'Mobile'},{key:'emailId',label:'Email'},{key:'pan',label:'PAN'},{key:'product',label:'Product'},{key:'loanAmount',label:'Loan Amount',type:'number'},{key:'status',label:'Status',type:'select',options:['new','dedupe_pending','dedupe_accept','dedupe_reject','lead_push_pending','redirect_generated','journey_started','pending_on_customer','offer_available','approved','rejected','commission_pending','commission_paid','closed'].map(v=>({value:v,label:v}))},{key:'gromoLeadId',label:'GroMo Lead ID'},{key:'gromoCustomerId',label:'GroMo Customer ID'},{key:'redirectUrl',label:'Redirect URL'}]}/></TabsContent>
           <TabsContent value="reports" className="mt-4"><ReportsPanel/></TabsContent>
+          <TabsContent value="accounting" className="mt-4"><AccountingPanel/></TabsContent>
+          <TabsContent value="tally" className="mt-4"><TallyPanel/></TabsContent>
+          <TabsContent value="invoices" className="mt-4"><InvoicesPanel/></TabsContent>
+          <TabsContent value="agreements" className="mt-4"><AgreementsPanel/></TabsContent>
+          <TabsContent value="advreports" className="mt-4"><AdvancedReportsPanel/></TabsContent>
 
           <TabsContent value="insurance-apps" className="mt-4"><CrudTable title="Insurance Advisor Applications" endpoint="/insurance-applications" defaultValues={{status:'submitted'}}
             columns={[{key:'createdAt',label:'When',render:it=><span>{new Date(it.createdAt).toLocaleString()}</span>},{key:'name',label:'Name'},{key:'mobile',label:'Mobile'},{key:'partnerName',label:'Partner'},{key:'status',label:'Status',render:it=><Badge>{it.status}</Badge>},{key:'consentAccepted',label:'Consent',render:it=><Badge variant={it.consentAccepted?'default':'destructive'}>{it.consentAccepted?'Yes':'No'}</Badge>}]}
@@ -675,3 +685,236 @@ function ReportsPanel() {
     </Card>
   )
 }
+
+function AccountingPanel() {
+  const [entries, setEntries] = useState([])
+  const [entry, setEntry] = useState({ voucherType:'Journal', ledger:'', debit:0, credit:0, narration:'', referenceNo:'', paymentMode:'' })
+  const load = () => api('/ledger').then(setEntries).catch(()=>{})
+  useEffect(()=>{ load() }, [])
+  const post = async () => {
+    try { await api('/ledger/post', { method:'POST', body: { ...entry, debit:Number(entry.debit||0), credit:Number(entry.credit||0) } }); toast.success('Voucher posted'); setEntry({ voucherType:'Journal', ledger:'', debit:0, credit:0, narration:'', referenceNo:'', paymentMode:'' }); load() } catch(e){ toast.error(e.message) }
+  }
+  const totalDr = entries.reduce((a,e)=>a+(e.debit||0),0)
+  const totalCr = entries.reduce((a,e)=>a+(e.credit||0),0)
+  return (
+    <div className="grid lg:grid-cols-3 gap-4">
+      <Card className="lg:col-span-1">
+        <CardHeader><CardTitle>Post Manual Voucher</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div><Label>Voucher Type</Label><Select value={entry.voucherType} onValueChange={v=>setEntry({...entry, voucherType:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{['Sales','Receipt','Payment','Journal','Contra','Credit Note','Debit Note','Purchase'].map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label>Ledger</Label><Input value={entry.ledger} placeholder="Ledger name (e.g. Taxation Income)" onChange={e=>setEntry({...entry, ledger:e.target.value})}/></div>
+          <div className="grid grid-cols-2 gap-2"><div><Label>Debit</Label><Input type="number" value={entry.debit} onChange={e=>setEntry({...entry, debit:e.target.value})}/></div><div><Label>Credit</Label><Input type="number" value={entry.credit} onChange={e=>setEntry({...entry, credit:e.target.value})}/></div></div>
+          <div><Label>Narration</Label><Textarea value={entry.narration} onChange={e=>setEntry({...entry, narration:e.target.value})}/></div>
+          <div className="grid grid-cols-2 gap-2"><div><Label>Ref No</Label><Input value={entry.referenceNo} onChange={e=>setEntry({...entry, referenceNo:e.target.value})}/></div><div><Label>Payment Mode</Label><Input value={entry.paymentMode} onChange={e=>setEntry({...entry, paymentMode:e.target.value})}/></div></div>
+          <Button className="w-full bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold" onClick={post}><Save className="w-4 h-4 mr-1"/>Post Voucher</Button>
+        </CardContent>
+      </Card>
+      <Card className="lg:col-span-2">
+        <CardHeader className="flex flex-row items-center justify-between"><CardTitle>Ledger ({entries.length} vouchers)</CardTitle><div className="text-sm"><Badge className="bg-emerald-100 text-emerald-700 mr-2">Cr ₹{totalCr.toFixed(2)}</Badge><Badge className="bg-red-100 text-red-700 mr-2">Dr ₹{totalDr.toFixed(2)}</Badge><Badge variant="outline">Balance ₹{(totalCr-totalDr).toFixed(2)}</Badge></div></CardHeader>
+        <CardContent><div className="max-h-[600px] overflow-y-auto"><Table><TableHeader><TableRow><TableHead>V#</TableHead><TableHead>Type</TableHead><TableHead>Ledger</TableHead><TableHead className="text-right">Dr</TableHead><TableHead className="text-right">Cr</TableHead><TableHead>Ref</TableHead><TableHead>Narration</TableHead></TableRow></TableHeader><TableBody>
+          {entries.map(e => (<TableRow key={e.id}><TableCell className="font-mono text-xs">{e.voucherNo}</TableCell><TableCell><Badge variant="secondary" className="text-[10px]">{e.voucherType}</Badge></TableCell><TableCell>{e.ledger}</TableCell><TableCell className="text-right font-mono">{e.debit>0?`₹${e.debit.toFixed(2)}`:''}</TableCell><TableCell className="text-right font-mono text-emerald-700">{e.credit>0?`₹${e.credit.toFixed(2)}`:''}</TableCell><TableCell className="text-xs">{e.referenceNo}</TableCell><TableCell className="text-xs max-w-xs truncate">{e.narration}</TableCell></TableRow>))}
+          {entries.length===0 && <TableRow><TableCell colSpan={7} className="text-center py-6 text-muted-foreground">No vouchers yet. Post one on the left or create an invoice.</TableCell></TableRow>}
+        </TableBody></Table></div></CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function TallyPanel() {
+  const [t, setT] = useState({ companyName:'Dhangro', ledgers:{} })
+  const [range, setRange] = useState({ from: new Date(Date.now()-30*86400000).toISOString().slice(0,10), to: new Date().toISOString().slice(0,10), voucherType:'' })
+  useEffect(()=>{ api('/settings/tally').then(v => v && setT(v)).catch(()=>{}) }, [])
+  const save = async () => { try { await api('/settings/tally', { method:'PUT', body: t }); toast.success('Ledger mapping saved') } catch(e){ toast.error(e.message) } }
+  const download = () => {
+    const token = getToken()
+    const url = `/api/tally/export?from=${range.from}&to=${range.to}${range.voucherType?`&voucherType=${range.voucherType}`:''}&token=${encodeURIComponent(token||'')}`
+    window.open(url, '_blank')
+  }
+  const ledgerKeys = Object.keys(t.ledgers || {})
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card className="lg:col-span-2 border-2 border-blue-300">
+        <CardHeader className="bg-blue-50"><CardTitle>Tally Prime XML Export</CardTitle><p className="text-sm text-muted-foreground">Export vouchers as Tally-import-ready XML. Configure ledger names below \u2014 all editable.</p></CardHeader>
+        <CardContent className="grid md:grid-cols-4 gap-3 pt-4">
+          <div><Label>From</Label><Input type="date" value={range.from} onChange={e=>setRange({...range, from:e.target.value})}/></div>
+          <div><Label>To</Label><Input type="date" value={range.to} onChange={e=>setRange({...range, to:e.target.value})}/></div>
+          <div><Label>Voucher Type</Label><Select value={range.voucherType||'all'} onValueChange={v=>setRange({...range, voucherType: v==='all'?'':v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All</SelectItem>{['Sales','Receipt','Payment','Journal','Contra','Credit Note','Debit Note'].map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></div>
+          <div className="flex items-end"><Button className="w-full bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold" onClick={download}><Download className="w-4 h-4 mr-1"/>Download Tally XML</Button></div>
+        </CardContent>
+      </Card>
+      <Card className="lg:col-span-2">
+        <CardHeader><CardTitle>Ledger Name Mapping</CardTitle><p className="text-sm text-muted-foreground">Match these to your actual Tally ledgers.</p></CardHeader>
+        <CardContent className="grid md:grid-cols-2 gap-3">
+          <div><Label>Tally Company Name</Label><Input value={t.companyName||''} onChange={e=>setT({...t, companyName:e.target.value})}/></div>
+          <div><Label>GSTIN</Label><Input value={t.gstin||''} onChange={e=>setT({...t, gstin:e.target.value})}/></div>
+          {ledgerKeys.map(k => (
+            <div key={k}><Label className="capitalize text-xs">{k.replace(/_/g,' ')}</Label><Input value={t.ledgers[k]||''} onChange={e=>setT({...t, ledgers:{...t.ledgers, [k]:e.target.value}})}/></div>
+          ))}
+          <div className="md:col-span-2"><Button className="bg-gradient-to-r from-emerald-500 to-blue-500 text-white font-bold" onClick={save}><Save className="w-4 h-4 mr-1"/>Save Ledger Mapping</Button></div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function InvoicesPanel() {
+  const [invoices, setInvoices] = useState([])
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ invoiceType:'taxation', paymentMethod:'cash', status:'paid', customer:{ name:'', mobile:'', email:'', address:'', city:'', state:'Uttarakhand', pincode:'', gstin:'' }, items:[{ description:'', hsn:'998231', qty:1, rate:0 }], notes:'', referenceNo:'' })
+  const [cfg, setCfg] = useState({})
+  const [cfgOpen, setCfgOpen] = useState(false)
+  const load = () => api('/invoices').then(setInvoices).catch(()=>{})
+  useEffect(()=>{ load(); api('/settings/invoice').then(v => v && setCfg(v)).catch(()=>{}) }, [])
+  const save = async () => { try { const r = await api('/invoices/create', { method:'POST', body: f }); toast.success('Invoice created: '+r.invoice.invoiceNo); setOpen(false); load() } catch(e){ toast.error(e.message) } }
+  const saveCfg = async () => { try { await api('/settings/invoice', { method:'PUT', body: cfg }); toast.success('Invoice config saved'); setCfgOpen(false) } catch(e){ toast.error(e.message) } }
+  const openInvoice = (id) => { const token = getToken(); window.open(`/api/invoices/render/${id}?token=${encodeURIComponent(token||'')}`, '_blank') }
+  const addItem = () => setF({ ...f, items:[...f.items, { description:'', hsn:'998231', qty:1, rate:0 }] })
+  const updItem = (i, key, val) => { const items = [...f.items]; items[i][key] = key==='qty'||key==='rate'?Number(val):val; setF({ ...f, items }) }
+  const total = f.items.reduce((a,it)=>a+(Number(it.qty||0)*Number(it.rate||0)), 0)
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h2 className="text-2xl font-bold">Invoices <Badge variant="secondary">{invoices.length}</Badge></h2>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={()=>setCfgOpen(true)}><KeyRound className="w-4 h-4 mr-1"/>Invoice Settings</Button>
+          <Button onClick={()=>setOpen(true)} className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold"><Plus className="w-4 h-4 mr-1"/>Create Invoice</Button>
+        </div>
+      </div>
+      <Card><CardContent className="p-0"><Table><TableHeader><TableRow><TableHead>Invoice No</TableHead><TableHead>Date</TableHead><TableHead>Customer</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Total</TableHead><TableHead>Status</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader><TableBody>
+        {invoices.map(inv => <TableRow key={inv.id}><TableCell className="font-mono text-xs">{inv.invoiceNo}</TableCell><TableCell>{new Date(inv.date).toLocaleDateString('en-IN')}</TableCell><TableCell>{inv.customer?.name}</TableCell><TableCell><Badge variant="secondary">{inv.invoiceType}</Badge></TableCell><TableCell className="text-right font-mono">₹{Number(inv.total).toFixed(2)}</TableCell><TableCell><Badge variant={inv.status==='paid'?'default':'destructive'}>{inv.status}</Badge></TableCell><TableCell><Button size="sm" variant="outline" onClick={()=>openInvoice(inv.id)}><ExternalLink className="w-4 h-4 mr-1"/>Print/PDF</Button></TableCell></TableRow>)}
+        {invoices.length===0 && <TableRow><TableCell colSpan={7} className="text-center py-6 text-muted-foreground">No invoices yet. Create one.</TableCell></TableRow>}
+      </TableBody></Table></CardContent></Card>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Create Invoice</DialogTitle></DialogHeader>
+          <div className="grid gap-3 mt-2">
+            <div className="grid md:grid-cols-3 gap-2">
+              <div><Label>Type</Label><Select value={f.invoiceType} onValueChange={v=>setF({...f, invoiceType:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{['taxation','software','registration','subscription','wallet_recharge','commission','settlement'].map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label>Payment Method</Label><Select value={f.paymentMethod} onValueChange={v=>setF({...f, paymentMethod:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{['cash','razorpay','upi','bank_transfer','wallet','cheque'].map(v=><SelectItem key={v} value={v}>{v}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label>Status</Label><Select value={f.status} onValueChange={v=>setF({...f, status:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="paid">Paid</SelectItem><SelectItem value="unpaid">Unpaid</SelectItem><SelectItem value="partial">Partial</SelectItem></SelectContent></Select></div>
+            </div>
+            <div className="border rounded p-3 bg-slate-50"><Label className="font-bold">Customer Details</Label><div className="grid md:grid-cols-2 gap-2 mt-2">
+              {['name','mobile','email','gstin','address','city','state','pincode'].map(k => <div key={k}><Label className="text-xs capitalize">{k}</Label><Input value={f.customer[k]||''} onChange={e=>setF({...f, customer:{...f.customer, [k]:e.target.value}})}/></div>)}
+            </div></div>
+            <div className="border rounded p-3"><div className="flex justify-between items-center"><Label className="font-bold">Line Items</Label><Button size="sm" variant="outline" onClick={addItem}><Plus className="w-4 h-4"/>Add</Button></div>
+              <Table className="mt-2"><TableHeader><TableRow><TableHead>Description</TableHead><TableHead>HSN</TableHead><TableHead>Qty</TableHead><TableHead>Rate</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader><TableBody>
+                {f.items.map((it,i)=>(<TableRow key={i}><TableCell><Input value={it.description} onChange={e=>updItem(i,'description',e.target.value)}/></TableCell><TableCell><Input className="w-24" value={it.hsn} onChange={e=>updItem(i,'hsn',e.target.value)}/></TableCell><TableCell><Input className="w-16" type="number" value={it.qty} onChange={e=>updItem(i,'qty',e.target.value)}/></TableCell><TableCell><Input className="w-24" type="number" value={it.rate} onChange={e=>updItem(i,'rate',e.target.value)}/></TableCell><TableCell className="text-right font-mono">₹{(Number(it.qty)*Number(it.rate)).toFixed(2)}</TableCell></TableRow>))}
+              </TableBody></Table>
+              <div className="text-right mt-2 font-bold">Subtotal: ₹{total.toFixed(2)} <span className="text-xs text-muted-foreground">(GST auto-calculated: {f.customer.state?.toLowerCase()===(cfg.state||'uttarakhand').toLowerCase()?'CGST+SGST':'IGST'})</span></div>
+            </div>
+            <div><Label>Notes</Label><Textarea value={f.notes} onChange={e=>setF({...f, notes:e.target.value})}/></div>
+            <Button onClick={save} className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold"><Save className="w-4 h-4 mr-1"/>Create Invoice</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={cfgOpen} onOpenChange={setCfgOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Invoice / Company Settings</DialogTitle></DialogHeader>
+          <div className="grid md:grid-cols-2 gap-3 mt-2">
+            {['companyName','brand','logo','address','email','mobile','gstin','pan','state','prefix','signatoryName','signatureImage','upiId'].map(k => <div key={k}><Label className="capitalize text-xs">{k}</Label><Input value={cfg[k]||''} onChange={e=>setCfg({...cfg, [k]:e.target.value})}/></div>)}
+            <div><Label>CGST %</Label><Input type="number" value={cfg.cgstPct||0} onChange={e=>setCfg({...cfg, cgstPct:Number(e.target.value)})}/></div>
+            <div><Label>SGST %</Label><Input type="number" value={cfg.sgstPct||0} onChange={e=>setCfg({...cfg, sgstPct:Number(e.target.value)})}/></div>
+            <div><Label>IGST %</Label><Input type="number" value={cfg.igstPct||0} onChange={e=>setCfg({...cfg, igstPct:Number(e.target.value)})}/></div>
+            <div className="flex items-center justify-between p-3 border rounded"><Label>Reset Yearly</Label><Switch checked={!!cfg.resetYearly} onCheckedChange={v=>setCfg({...cfg, resetYearly:v})}/></div>
+            <div className="md:col-span-2"><Label>Terms</Label><Textarea rows={4} value={cfg.terms||''} onChange={e=>setCfg({...cfg, terms:e.target.value})}/></div>
+            <div className="md:col-span-2"><Label>Footer Note</Label><Input value={cfg.footerNote||''} onChange={e=>setCfg({...cfg, footerNote:e.target.value})}/></div>
+            <div className="md:col-span-2"><Button onClick={saveCfg} className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold w-full"><Save className="w-4 h-4 mr-1"/>Save Invoice Settings</Button></div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function AgreementsPanel() {
+  const [tmpls, setTmpls] = useState([])
+  const [agrs, setAgrs] = useState([])
+  const [tmplOpen, setTmplOpen] = useState(false)
+  const [genOpen, setGenOpen] = useState(false)
+  const [editTmpl, setEditTmpl] = useState({ name:'', slug:'', body:'', active:true })
+  const [gen, setGen] = useState({ templateId:'', name:'', mobile:'', email:'', pan:'', role:'', fee:'0', commission:'', domain:'' })
+  const load = () => { api('/agreement-templates').then(setTmpls).catch(()=>{}); api('/agreements').then(setAgrs).catch(()=>{}) }
+  useEffect(()=>{ load() }, [])
+  const saveTmpl = async () => { try { if (editTmpl.id) await api('/agreement-templates/'+editTmpl.id, { method:'PUT', body: editTmpl }); else await api('/agreement-templates', { method:'POST', body: editTmpl }); toast.success('Template saved'); setTmplOpen(false); setEditTmpl({ name:'', slug:'', body:'', active:true }); load() } catch(e){ toast.error(e.message) } }
+  const generate = async () => { try { const r = await api('/agreements/generate', { method:'POST', body: gen }); toast.success('Agreement generated: '+r.agreement.id); setGenOpen(false); load(); const token = getToken(); window.open(`/api/agreements/render/${r.agreement.id}?token=${encodeURIComponent(token||'')}`, '_blank') } catch(e){ toast.error(e.message) } }
+  const openAgreement = (id) => { const token = getToken(); window.open(`/api/agreements/render/${id}?token=${encodeURIComponent(token||'')}`, '_blank') }
+  return (
+    <div className="space-y-4">
+      <div className="grid md:grid-cols-2 gap-4">
+        <Card><CardHeader className="flex flex-row justify-between items-center"><CardTitle>Templates <Badge variant="secondary">{tmpls.length}</Badge></CardTitle><Button size="sm" onClick={()=>{ setEditTmpl({ name:'', slug:'', body:'<h1>New Agreement</h1><p>Dear {{name}}, ...</p>', active:true }); setTmplOpen(true) }}><Plus className="w-4 h-4 mr-1"/>New</Button></CardHeader>
+          <CardContent><Table><TableBody>
+            {tmpls.map(t => <TableRow key={t.id}><TableCell>{t.name}<div className="text-[10px] text-muted-foreground font-mono">{t.slug}</div></TableCell><TableCell><Button size="sm" variant="outline" onClick={()=>{ setEditTmpl(t); setTmplOpen(true) }}><Pencil className="w-4 h-4"/></Button></TableCell></TableRow>)}
+          </TableBody></Table></CardContent>
+        </Card>
+        <Card><CardHeader className="flex flex-row justify-between items-center"><CardTitle>Generated Agreements <Badge variant="secondary">{agrs.length}</Badge></CardTitle><Button size="sm" onClick={()=>{ setGen({ templateId: tmpls[0]?.id||'', name:'', mobile:'', email:'', pan:'', role:'Partner', fee:'0', commission:'', domain:'' }); setGenOpen(true) }} className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white"><Plus className="w-4 h-4 mr-1"/>Generate</Button></CardHeader>
+          <CardContent><Table><TableHeader><TableRow><TableHead>When</TableHead><TableHead>Template</TableHead><TableHead>Recipient</TableHead><TableHead>Status</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader><TableBody>
+            {agrs.map(a => <TableRow key={a.id}><TableCell className="text-xs">{new Date(a.createdAt).toLocaleString('en-IN')}</TableCell><TableCell className="text-xs">{a.templateName}</TableCell><TableCell>{a.recipientName}</TableCell><TableCell><Badge variant={a.accepted?'default':'secondary'}>{a.status}</Badge></TableCell><TableCell><Button size="sm" variant="outline" onClick={()=>openAgreement(a.id)}><ExternalLink className="w-4 h-4"/></Button></TableCell></TableRow>)}
+            {agrs.length===0 && <TableRow><TableCell colSpan={5} className="text-center py-4 text-muted-foreground">No agreements yet</TableCell></TableRow>}
+          </TableBody></Table></CardContent>
+        </Card>
+      </div>
+
+      <Dialog open={tmplOpen} onOpenChange={setTmplOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{editTmpl.id?'Edit':'New'} Agreement Template</DialogTitle></DialogHeader>
+          <div className="grid gap-3 mt-2">
+            <div className="grid grid-cols-2 gap-3"><div><Label>Name</Label><Input value={editTmpl.name} onChange={e=>setEditTmpl({...editTmpl, name:e.target.value})}/></div><div><Label>Slug</Label><Input value={editTmpl.slug} onChange={e=>setEditTmpl({...editTmpl, slug:e.target.value})}/></div></div>
+            <div><Label>Body (HTML). Placeholders: {'{{name}} {{mobile}} {{email}} {{pan}} {{date}} {{fee}} {{commission}} {{brand_name}} {{company_name}} {{domain}} {{signature}}'}</Label><Textarea rows={16} value={editTmpl.body} onChange={e=>setEditTmpl({...editTmpl, body:e.target.value})} className="font-mono text-xs"/></div>
+            <div className="flex items-center justify-between p-3 border rounded"><Label>Active</Label><Switch checked={!!editTmpl.active} onCheckedChange={v=>setEditTmpl({...editTmpl, active:v})}/></div>
+            <Button onClick={saveTmpl} className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold"><Save className="w-4 h-4 mr-1"/>Save Template</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={genOpen} onOpenChange={setGenOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Generate Agreement PDF</DialogTitle></DialogHeader>
+          <div className="grid gap-3 mt-2">
+            <div><Label>Template</Label><Select value={gen.templateId} onValueChange={v=>setGen({...gen, templateId:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{tmpls.map(t=><SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent></Select></div>
+            <div className="grid grid-cols-2 gap-2">{['name','mobile','email','pan','role','fee','commission','domain'].map(k => <div key={k}><Label className="capitalize text-xs">{k}</Label><Input value={gen[k]||''} onChange={e=>setGen({...gen, [k]:e.target.value})}/></div>)}</div>
+            <Button onClick={generate} className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold"><ExternalLink className="w-4 h-4 mr-1"/>Generate & Open PDF</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function AdvancedReportsPanel() {
+  const [q, setQ] = useState({ module:'leads', from: new Date(Date.now()-30*86400000).toISOString().slice(0,10), to: new Date().toISOString().slice(0,10), groupBy:'', sumField:'', limit:500 })
+  const [result, setResult] = useState(null)
+  const modules = [{v:'leads',l:'Leads (CRM)'},{v:'loan-leads',l:'Loan Leads'},{v:'insurance-apps',l:'Insurance Apps'},{v:'users',l:'Users'},{v:'webinar-registrations',l:'Webinar Regs'},{v:'gromo-logs',l:'GroMo Logs'},{v:'ledger',l:'Ledger'},{v:'invoices',l:'Invoices'},{v:'audit-logs',l:'Audit Logs'}]
+  const run = async () => { try { const r = await api('/reports/build', { method:'POST', body: q }); setResult(r) } catch(e){ toast.error(e.message) } }
+  return (
+    <Card>
+      <CardHeader><CardTitle>Advanced Custom Report</CardTitle><p className="text-sm text-muted-foreground">Filter by module, date range, group & sum \u2014 export as CSV or view live.</p></CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid md:grid-cols-6 gap-3">
+          <div><Label>Module</Label><Select value={q.module} onValueChange={v=>setQ({...q, module:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{modules.map(m=><SelectItem key={m.v} value={m.v}>{m.l}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label>From</Label><Input type="date" value={q.from} onChange={e=>setQ({...q, from:e.target.value})}/></div>
+          <div><Label>To</Label><Input type="date" value={q.to} onChange={e=>setQ({...q, to:e.target.value})}/></div>
+          <div><Label>Group By</Label><Input placeholder="e.g. source, status, city" value={q.groupBy} onChange={e=>setQ({...q, groupBy:e.target.value})}/></div>
+          <div><Label>Sum Field</Label><Input placeholder="e.g. total, credit" value={q.sumField} onChange={e=>setQ({...q, sumField:e.target.value})}/></div>
+          <div className="flex items-end"><Button className="w-full bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold" onClick={run}>Run Report</Button></div>
+        </div>
+        {result && (
+          <div>
+            <div className="text-sm text-muted-foreground mb-2">Rows: {result.count} \u2022 <a className="text-blue-600 underline" href={`/api/reports/export/${q.module==='loan-leads'?'loan-leads':q.module==='insurance-apps'?'insurance-apps':q.module==='webinar-registrations'?'webinar-registrations':q.module==='gromo-logs'?'gromo-logs':q.module}?token=${encodeURIComponent(getToken()||'')}`} target="_blank" rel="noreferrer">Download CSV</a></div>
+            {result.groupData && result.groupData.length>0 && (
+              <div className="border rounded p-3 bg-slate-50 mb-3">
+                <div className="font-bold text-sm mb-2">Grouped by {q.groupBy}</div>
+                <div className="space-y-1">{result.groupData.slice(0,15).map(g => (
+                  <div key={g.key} className="flex items-center gap-2 text-sm"><div className="w-40 truncate">{g.key}</div><div className="flex-1 bg-white rounded h-4 overflow-hidden border"><div className="h-full bg-gradient-to-r from-blue-500 to-emerald-500" style={{width: `${Math.min(100,(g.count/(result.groupData[0].count||1))*100)}%`}}></div></div><Badge variant="secondary">{g.count}</Badge>{q.sumField && <Badge variant="outline">₹{Number(g.sum||0).toFixed(0)}</Badge>}</div>
+                ))}</div>
+              </div>
+            )}
+            <div className="max-h-[500px] overflow-auto"><pre className="text-xs bg-slate-900 text-emerald-300 p-3 rounded">{JSON.stringify(result.rows.slice(0,10), null, 2)}</pre></div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+

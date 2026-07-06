@@ -422,6 +422,95 @@ async function ensureSeed(db) {
     await db.collection('settings').updateOne({ key:'step3Version' }, { $set:{ key:'step3Version', value: 1, updatedAt:new Date() } }, { upsert:true })
   }
 
+  // ===== Step 4: Accounting ledger + Tally mapping + Invoice + Agreements (v1) =====
+  const s4 = await db.collection('settings').findOne({ key: 'step4Version' })
+  if (!s4 || s4.value !== 1) {
+    // Tally ledger mapping - all editable by Super Admin
+    const tally = {
+      companyName: 'Dhangro',
+      gstin: '',
+      pan: '',
+      state: 'Uttarakhand',
+      exportFormat: 'tally-prime',
+      ledgers: {
+        service_income: 'Service Income',
+        taxation_income: 'Taxation Income',
+        software_income: 'Software Sales',
+        registration_fee: 'Registration Fee Income',
+        subscription_income: 'Subscription Income',
+        commission_expense: 'Commission Expense',
+        commission_payable: 'Commission Payable',
+        wallet_liability: 'Wallet Liability',
+        razorpay_bank: 'Razorpay Bank Account',
+        cash: 'Cash-in-Hand',
+        upi: 'UPI Suspense',
+        gst_output_cgst: 'Output CGST',
+        gst_output_sgst: 'Output SGST',
+        gst_output_igst: 'Output IGST',
+        tds_receivable: 'TDS Receivable',
+        round_off: 'Round Off',
+        refund: 'Refunds & Reversals',
+        aeps_wallet: 'AEPS Wallet',
+        dmt_wallet: 'DMT Wallet',
+        insurance_lead: 'Insurance Lead Income',
+        loan_lead_commission: 'Loan Lead Commission'
+      }
+    }
+    await db.collection('settings').updateOne({ key:'tally' }, { $set:{ key:'tally', value: tally, updatedAt:new Date() } }, { upsert:true })
+
+    // Invoice / Company defaults
+    const invoiceCfg = {
+      companyName: 'Dhangro',
+      brand: 'Dhangro',
+      logo: 'https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png',
+      address: 'Bazpur, Udham Singh Nagar, Uttarakhand - 262401',
+      email: 'info@dhangro.com',
+      mobile: '9917755860',
+      gstin: '',
+      pan: '',
+      state: 'Uttarakhand',
+      prefix: 'DHNGRO/',
+      startFrom: 1,
+      resetYearly: true,
+      terms: '1. Payment due within 7 days.\n2. All disputes subject to Bazpur jurisdiction.\n3. Service once delivered is non-refundable except as per refund policy.',
+      footerNote: 'Powered by Dhangro Platform \u2022 Lakshya Tax Consultancy Services India Private Limited',
+      signatoryName: 'Authorized Signatory',
+      signatureImage: '',
+      showQr: true,
+      upiId: '',
+      cgstPct: 9, sgstPct: 9, igstPct: 18
+    }
+    await db.collection('settings').updateOne({ key:'invoice' }, { $set:{ key:'invoice', value: invoiceCfg, updatedAt:new Date() } }, { upsert:true })
+
+    // Seed agreement templates
+    if (await db.collection('agreementTemplates').countDocuments() === 0) {
+      const tmpls = [
+        { name:'Retailer / Advisor Agreement', slug:'retailer_agreement', body:'<h1 style="text-align:center">Retailer / Advisor Agreement</h1><p>This Agreement is entered into on <b>{{date}}</b> between <b>{{brand_name}}</b> (Dhangro), a service of {{company_name}}, and <b>{{name}}</b> (Mobile: {{mobile}}, Email: {{email}}, PAN: {{pan}}), hereafter referred to as the "Advisor".</p><h3>1. Scope</h3><p>The Advisor is authorised to promote and facilitate the services of Dhangro strictly within legal and regulatory boundaries applicable to each service category.</p><h3>2. Commission</h3><p>Commission of <b>{{commission}}</b> will be paid as per the applicable grid, subject to lender / partner confirmation and successful disbursal.</p><h3>3. Fee</h3><p>A one-time registration fee of <b>\u20b9{{fee}}</b> is applicable.</p><h3>4. Compliance</h3><p>The Advisor shall follow all applicable KYC, AML and data-privacy norms and shall not represent Dhangro as an insurance broker or lender.</p><h3>5. Termination</h3><p>Either party may terminate this agreement with 30 days written notice. Any pending commissions will be settled as per platform rules.</p><br/><table style="width:100%"><tr><td>_____________________<br/>{{signature}} (Advisor)</td><td style="text-align:right">_____________________<br/>Authorised Signatory (Dhangro)</td></tr></table>' },
+        { name:'Distributor Agreement', slug:'distributor_agreement', body:'<h1 style="text-align:center">Distributor Agreement</h1><p>Between <b>{{company_name}}</b> and <b>{{name}}</b> (Distributor) on <b>{{date}}</b>. Distributor shall onboard retailers and receive commission of <b>{{commission}}</b> subject to the platform commission grid.</p><p>Domain: {{domain}} \u2022 Brand: {{brand_name}} \u2022 GSTIN: {{gst}}</p><p><i>Signed: {{signature}}</i></p>' },
+        { name:'Whitelabel Agreement', slug:'whitelabel_agreement', body:'<h1 style="text-align:center">Whitelabel Agreement</h1><p>Between <b>{{company_name}}</b> (Licensor) and <b>{{name}}</b> (Licensee) on <b>{{date}}</b>. Licensee will operate the platform on <b>{{domain}}</b> under brand <b>{{brand_name}}</b>. One-time fee: \u20b9{{fee}}.</p>' },
+        { name:'Insurance Advisor Declaration', slug:'insurance_declaration', body:'<h2>Insurance Declaration</h2><p>{{name}} (PAN: {{pan}}, Mobile: {{mobile}}) hereby declares that Dhangro is only a technology platform for facilitating insurance advisor registration leads. Dhangro is not an insurance broker, intermediary, or issuer. All commission, activation and regulatory obligations are with the respective insurance company.</p><p>Date: {{date}} \u2022 Signed: {{signature}}</p>' },
+        { name:'KYC Consent', slug:'kyc_consent', body:'<h2>KYC Consent</h2><p>I, {{name}} ({{mobile}}), give my consent to Dhangro to collect, store and use my KYC documents (PAN, Aadhaar, photograph, live selfie) solely for onboarding & compliance purposes. Date: {{date}}.</p>' },
+        { name:'Terms & Conditions', slug:'terms', body:'<h1>Terms & Conditions</h1><p>These terms govern the use of {{brand_name}} platform operated by {{company_name}}. By using this platform, users agree to comply with all applicable laws and platform rules.</p>' },
+        { name:'Privacy Policy', slug:'privacy', body:'<h1>Privacy Policy</h1><p>{{company_name}} respects your privacy. Personal information collected is used only for providing services and improving user experience. We do not sell your data.</p>' },
+        { name:'Refund Policy', slug:'refund', body:'<h1>Refund Policy</h1><p>Refunds for taxation & software services are considered case-by-case. Services once initiated / files submitted to authorities are non-refundable. Please contact {{email}} for refund requests.</p>' }
+      ]
+      await db.collection('agreementTemplates').insertMany(tmpls.map(t => ({ id: uuidv4(), ...t, active: true, createdAt: new Date() })))
+    }
+
+    // Ledger indexes
+    await db.collection('ledger').createIndex({ createdAt: -1 }).catch(()=>{})
+    await db.collection('ledger').createIndex({ userId: 1, createdAt: -1 }).catch(()=>{})
+    await db.collection('ledger').createIndex({ voucherType: 1, createdAt: -1 }).catch(()=>{})
+    await db.collection('invoices').createIndex({ createdAt: -1 }).catch(()=>{})
+    await db.collection('invoices').createIndex({ invoiceNo: 1 }, { unique: true }).catch(()=>{})
+    await db.collection('agreements').createIndex({ createdAt: -1 }).catch(()=>{})
+    await db.collection('notifications').createIndex({ createdAt: -1, userId: 1 }).catch(()=>{})
+    await db.collection('tasks').createIndex({ createdAt: -1, assignedTo: 1, status: 1 }).catch(()=>{})
+
+    await db.collection('settings').updateOne({ key:'step4Version' }, { $set:{ key:'step4Version', value: 1, updatedAt:new Date() } }, { upsert:true })
+  }
+
+
 
 
 
@@ -442,7 +531,14 @@ export async function OPTIONS() { return cors(new NextResponse(null, { status: 2
 
 async function getUser(request) {
   const auth = request.headers.get('authorization') || ''
-  const token = auth.replace('Bearer ', '').trim()
+  let token = auth.replace('Bearer ', '').trim()
+  if (!token) {
+    // Fallback: token from ?token= query (used by render/print endpoints opened via window.open)
+    try {
+      const u = new URL(request.url)
+      token = u.searchParams.get('token') || ''
+    } catch {}
+  }
   if (!token) return null
   const db = await connectToMongo()
   const sess = await db.collection('sessions').findOne({ token })
@@ -745,7 +841,14 @@ async function handleRoute(request, { params }) {
       '/insurance-applications': 'insuranceApplications',
       '/loan-products': 'loanProducts',
       '/loan-leads': 'loanLeads',
-      '/gromo-logs': 'gromoLogs'
+      '/gromo-logs': 'gromoLogs',
+      '/ledger': 'ledger',
+      '/invoices': 'invoices',
+      '/agreement-templates': 'agreementTemplates',
+      '/agreements': 'agreements',
+      '/notifications': 'notifications',
+      '/tasks': 'tasks',
+      '/backups': 'backups'
     }
     // /:key list & create
     for (const [rt, col] of Object.entries(collectionRoutes)) {
@@ -999,6 +1102,213 @@ async function handleRoute(request, { params }) {
       }
 
       return j({ error: `GroMo route ${route} not found` }, 404)
+    }
+
+    // ===== ACCOUNTING LEDGER =====
+    if (route === '/ledger/post' && method === 'POST') {
+      const body = await request.json()
+      // required: voucherType, ledger, amount, mode (dr|cr)
+      const last = await db.collection('ledger').find({}).sort({ createdAt:-1 }).limit(1).toArray()
+      const seq = (last[0]?.seq || 0) + 1
+      const entry = {
+        id: uuidv4(),
+        voucherNo: body.voucherNo || (String(seq).padStart(6,'0')),
+        seq,
+        voucherType: body.voucherType || 'journal',
+        voucherDate: body.voucherDate ? new Date(body.voucherDate) : new Date(),
+        userId: body.userId || null,
+        role: body.role || null,
+        parentUserId: body.parentUserId || null,
+        whitelabelId: body.whitelabelId || null,
+        distributorId: body.distributorId || null,
+        retailerId: body.retailerId || null,
+        serviceId: body.serviceId || null,
+        walletType: body.walletType || 'main',
+        ledger: body.ledger || 'suspense',
+        debit: Number(body.debit || 0),
+        credit: Number(body.credit || 0),
+        narration: body.narration || '',
+        paymentMode: body.paymentMode || '',
+        referenceNo: body.referenceNo || '',
+        transactionId: body.transactionId || '',
+        providerRef: body.providerRef || '',
+        createdBy: user.email,
+        approvedBy: body.approvedBy || null,
+        createdAt: new Date()
+      }
+      await db.collection('ledger').insertOne(entry)
+      return j({ ok:true, entry: cleanOne(entry) })
+    }
+    if (route === '/ledger/balance' && method === 'GET') {
+      const filter = {}
+      if (q.userId) filter.userId = q.userId
+      if (q.ledger) filter.ledger = q.ledger
+      const rows = await db.collection('ledger').find(filter).toArray()
+      const debit = rows.reduce((a,r)=>a+(r.debit||0),0)
+      const credit = rows.reduce((a,r)=>a+(r.credit||0),0)
+      return j({ debit, credit, balance: credit - debit, count: rows.length })
+    }
+
+    // ===== TALLY XML EXPORT =====
+    if (route === '/tally/export' && method === 'GET') {
+      const from = q.from ? new Date(q.from) : new Date(Date.now() - 30*24*60*60*1000)
+      const to = q.to ? new Date(q.to) : new Date()
+      const type = q.voucherType || ''
+      const filter = { createdAt: { $gte: from, $lte: to } }
+      if (type) filter.voucherType = type
+      const rows = await db.collection('ledger').find(filter).sort({ voucherDate: 1 }).toArray()
+      const tally = (await db.collection('settings').findOne({ key:'tally' }))?.value || {}
+      const invCfg = (await db.collection('settings').findOne({ key:'invoice' }))?.value || {}
+      const escape = (s) => String(s||'').replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))
+      const ddMmYyyy = (d) => { const dt = new Date(d); return `${String(dt.getDate()).padStart(2,'0')}${String(dt.getMonth()+1).padStart(2,'0')}${dt.getFullYear()}` }
+      const voucherXml = rows.map(r => {
+        const isCr = r.credit > 0
+        const amt = isCr ? r.credit : r.debit
+        const oppLedger = tally.ledgers?.cash || 'Cash-in-Hand'
+        return `\n<VOUCHER VCHTYPE="${escape(r.voucherType||'Journal')}" ACTION="Create" REMOTEID="${escape(r.id)}">\n  <DATE>${ddMmYyyy(r.voucherDate)}</DATE>\n  <VOUCHERNUMBER>${escape(r.voucherNo)}</VOUCHERNUMBER>\n  <NARRATION>${escape(r.narration)}</NARRATION>\n  <VOUCHERTYPENAME>${escape(r.voucherType||'Journal')}</VOUCHERTYPENAME>\n  <REFERENCE>${escape(r.referenceNo||r.transactionId||'')}</REFERENCE>\n  <ALLLEDGERENTRIES.LIST>\n    <LEDGERNAME>${escape(r.ledger)}</LEDGERNAME>\n    <ISDEEMEDPOSITIVE>${isCr?'No':'Yes'}</ISDEEMEDPOSITIVE>\n    <AMOUNT>${isCr?'-':''}${amt}</AMOUNT>\n  </ALLLEDGERENTRIES.LIST>\n  <ALLLEDGERENTRIES.LIST>\n    <LEDGERNAME>${escape(oppLedger)}</LEDGERNAME>\n    <ISDEEMEDPOSITIVE>${isCr?'Yes':'No'}</ISDEEMEDPOSITIVE>\n    <AMOUNT>${isCr?'':'-'}${amt}</AMOUNT>\n  </ALLLEDGERENTRIES.LIST>\n</VOUCHER>`
+      }).join('')
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<ENVELOPE>\n  <HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER>\n  <BODY>\n    <IMPORTDATA>\n      <REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>${escape(tally.companyName||invCfg.companyName||'Dhangro')}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC>\n      <REQUESTDATA>${voucherXml}\n      </REQUESTDATA>\n    </IMPORTDATA>\n  </BODY>\n</ENVELOPE>`
+      return new NextResponse(xml, { status: 200, headers: { 'Content-Type':'application/xml', 'Content-Disposition': `attachment; filename="tally_export_${from.toISOString().slice(0,10)}_${to.toISOString().slice(0,10)}.xml"` } })
+    }
+
+    // ===== INVOICE / RECEIPT PDF (server-rendered HTML for print/save-as-PDF) =====
+    async function nextInvoiceNo(db) {
+      const cfg = (await db.collection('settings').findOne({ key:'invoice' }))?.value || {}
+      const yr = new Date().getFullYear()
+      const key = cfg.resetYearly ? `${yr}` : 'ALL'
+      const counter = await db.collection('invoiceCounters').findOneAndUpdate({ key }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' })
+      const seq = counter.value?.seq || counter.seq || 1
+      return `${cfg.prefix||'DHNGRO/'}${yr}-${yr+1}/${String(seq).padStart(5,'0')}`
+    }
+    if (route === '/invoices/create' && method === 'POST') {
+      const body = await request.json()
+      const cfg = (await db.collection('settings').findOne({ key:'invoice' }))?.value || {}
+      const items = (body.items||[]).map(it => ({
+        description: it.description||'', hsn: it.hsn||'998311', qty: Number(it.qty||1), rate: Number(it.rate||0), amount: Number(it.qty||1)*Number(it.rate||0)
+      }))
+      const subtotal = items.reduce((a,i)=>a+i.amount, 0)
+      const isIntraState = (body.customer?.state||'').toLowerCase() === (cfg.state||'Uttarakhand').toLowerCase()
+      const cgst = isIntraState ? subtotal * (cfg.cgstPct||9) / 100 : 0
+      const sgst = isIntraState ? subtotal * (cfg.sgstPct||9) / 100 : 0
+      const igst = !isIntraState ? subtotal * (cfg.igstPct||18) / 100 : 0
+      const roundOff = Math.round((subtotal+cgst+sgst+igst) - Math.floor(subtotal+cgst+sgst+igst))
+      const total = Math.floor(subtotal+cgst+sgst+igst) + (roundOff>0.5?1:0)
+      const invoiceNo = await nextInvoiceNo(db)
+      const doc = {
+        id: uuidv4(),
+        invoiceNo,
+        invoiceType: body.invoiceType||'taxation',
+        date: new Date(),
+        customer: body.customer || {},
+        items,
+        subtotal, cgst, sgst, igst, roundOff, total,
+        currency: 'INR',
+        status: body.status || 'unpaid',
+        paymentMethod: body.paymentMethod || '',
+        referenceNo: body.referenceNo || '',
+        notes: body.notes || '',
+        createdBy: user.email,
+        createdAt: new Date()
+      }
+      await db.collection('invoices').insertOne(doc)
+      // Auto-post ledger: Sales Cr, Debtor/Cash Dr
+      const tally = (await db.collection('settings').findOne({ key:'tally' }))?.value || {}
+      const incomeLedger = body.invoiceType==='software' ? tally.ledgers?.software_income : body.invoiceType==='registration' ? tally.ledgers?.registration_fee : tally.ledgers?.taxation_income
+      const bankLedger = body.paymentMethod==='razorpay' ? tally.ledgers?.razorpay_bank : tally.ledgers?.cash
+      await db.collection('ledger').insertOne({ id: uuidv4(), voucherNo: invoiceNo, voucherType:'Sales', voucherDate: new Date(), ledger: incomeLedger||'Service Income', credit: subtotal, debit:0, narration: `Invoice ${invoiceNo}`, referenceNo: invoiceNo, createdBy: user.email, createdAt: new Date() })
+      if (cgst) await db.collection('ledger').insertOne({ id: uuidv4(), voucherNo: invoiceNo, voucherType:'Sales', voucherDate:new Date(), ledger: tally.ledgers?.gst_output_cgst||'Output CGST', credit: cgst, debit:0, narration:'CGST', referenceNo: invoiceNo, createdBy: user.email, createdAt:new Date() })
+      if (sgst) await db.collection('ledger').insertOne({ id: uuidv4(), voucherNo: invoiceNo, voucherType:'Sales', voucherDate:new Date(), ledger: tally.ledgers?.gst_output_sgst||'Output SGST', credit: sgst, debit:0, narration:'SGST', referenceNo: invoiceNo, createdBy: user.email, createdAt:new Date() })
+      if (igst) await db.collection('ledger').insertOne({ id: uuidv4(), voucherNo: invoiceNo, voucherType:'Sales', voucherDate:new Date(), ledger: tally.ledgers?.gst_output_igst||'Output IGST', credit: igst, debit:0, narration:'IGST', referenceNo: invoiceNo, createdBy: user.email, createdAt:new Date() })
+      await db.collection('ledger').insertOne({ id: uuidv4(), voucherNo: invoiceNo, voucherType:'Sales', voucherDate:new Date(), ledger: bankLedger||'Cash-in-Hand', debit: total, credit:0, narration:`Received for ${invoiceNo}`, referenceNo: invoiceNo, createdBy: user.email, createdAt:new Date() })
+      return j({ ok:true, invoice: cleanOne(doc) })
+    }
+    if (route.startsWith('/invoices/render/') && method === 'GET') {
+      const id = route.slice('/invoices/render/'.length)
+      const inv = await db.collection('invoices').findOne({ id })
+      if (!inv) return j({ error:'Not found' }, 404)
+      const cfg = (await db.collection('settings').findOne({ key:'invoice' }))?.value || {}
+      const rupee = (n) => `\u20b9${Number(n||0).toFixed(2)}`
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${inv.invoiceNo}</title><style>*{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;margin:0;padding:32px;color:#0f172a}.brand{display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:3px solid #1d4ed8}.brand img{height:56px}.title{font-size:32px;font-weight:900;color:#1d4ed8}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}.card{border:1px solid #e2e8f0;border-radius:10px;padding:12px}.card h4{margin:0 0 6px;color:#64748b;text-transform:uppercase;font-size:11px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #e2e8f0;padding:8px;font-size:13px}th{background:#f1f5f9;text-align:left}.tot{background:#fef3c7;font-weight:900}.footer{margin-top:32px;font-size:11px;color:#64748b;text-align:center;border-top:1px dashed #cbd5e1;padding-top:12px}.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700}.paid{background:#d1fae5;color:#065f46}.unpaid{background:#fee2e2;color:#991b1b}@media print{body{padding:16px}}</style></head><body><div class="brand"><div style="display:flex;align-items:center;gap:12px"><img src="${cfg.logo||''}"/><div><div class="title">${cfg.brand||'Dhangro'}</div><div style="font-size:11px;color:#64748b">${cfg.address||''}</div><div style="font-size:11px;color:#64748b">${cfg.email||''} \u2022 ${cfg.mobile||''}${cfg.gstin?` \u2022 GSTIN: ${cfg.gstin}`:''}</div></div></div><div style="text-align:right"><div style="font-size:22px;font-weight:900">TAX INVOICE</div><div style="font-size:12px">${inv.invoiceNo}</div><div style="font-size:11px;color:#64748b">Date: ${new Date(inv.date).toLocaleDateString('en-IN')}</div><span class="badge ${inv.status==='paid'?'paid':'unpaid'}">${(inv.status||'unpaid').toUpperCase()}</span></div></div><div class="grid"><div class="card"><h4>Bill To</h4><div style="font-weight:700">${inv.customer.name||''}</div><div style="font-size:12px">${inv.customer.address||''}</div><div style="font-size:12px">${inv.customer.city||''} ${inv.customer.state||''} ${inv.customer.pincode||''}</div>${inv.customer.gstin?`<div style="font-size:12px">GSTIN: ${inv.customer.gstin}</div>`:''}<div style="font-size:12px">${inv.customer.mobile||''} \u2022 ${inv.customer.email||''}</div></div><div class="card"><h4>Payment</h4><div style="font-size:12px">Method: ${inv.paymentMethod||'-'}</div><div style="font-size:12px">Reference: ${inv.referenceNo||'-'}</div><div style="font-size:12px">Type: ${inv.invoiceType||''}</div></div></div><table><thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead><tbody>${inv.items.map((it,i)=>`<tr><td>${i+1}</td><td>${it.description}</td><td>${it.hsn}</td><td>${it.qty}</td><td>${rupee(it.rate)}</td><td style="text-align:right">${rupee(it.amount)}</td></tr>`).join('')}<tr><td colspan="5" style="text-align:right">Subtotal</td><td style="text-align:right">${rupee(inv.subtotal)}</td></tr>${inv.cgst?`<tr><td colspan="5" style="text-align:right">CGST @ ${cfg.cgstPct||9}%</td><td style="text-align:right">${rupee(inv.cgst)}</td></tr>`:''}${inv.sgst?`<tr><td colspan="5" style="text-align:right">SGST @ ${cfg.sgstPct||9}%</td><td style="text-align:right">${rupee(inv.sgst)}</td></tr>`:''}${inv.igst?`<tr><td colspan="5" style="text-align:right">IGST @ ${cfg.igstPct||18}%</td><td style="text-align:right">${rupee(inv.igst)}</td></tr>`:''}<tr><td colspan="5" style="text-align:right">Round Off</td><td style="text-align:right">${rupee(inv.roundOff)}</td></tr><tr class="tot"><td colspan="5" style="text-align:right">TOTAL</td><td style="text-align:right">${rupee(inv.total)}</td></tr></tbody></table><div style="margin-top:16px;font-size:11px;white-space:pre-line;color:#475569"><b>Terms & Conditions</b>\n${cfg.terms||''}</div>${inv.notes?`<div style="margin-top:8px;font-size:11px;color:#475569"><b>Notes:</b> ${inv.notes}</div>`:''}<div style="margin-top:40px;display:flex;justify-content:flex-end"><div style="text-align:center"><div style="border-top:1px solid #94a3b8;padding-top:6px;min-width:220px">${cfg.signatoryName||'Authorised Signatory'}</div></div></div><div class="footer">${cfg.footerNote||''}</div><script>window.onload=()=>{setTimeout(()=>window.print(),500)}</script></body></html>`
+      return new NextResponse(html, { status: 200, headers: { 'Content-Type':'text/html; charset=utf-8' } })
+    }
+
+    // ===== AGREEMENTS =====
+    if (route === '/agreements/generate' && method === 'POST') {
+      const body = await request.json()
+      const tpl = await db.collection('agreementTemplates').findOne({ id: body.templateId })
+      if (!tpl) return j({ error: 'Template not found' }, 404)
+      const inv = (await db.collection('settings').findOne({ key:'invoice' }))?.value || {}
+      const vars = {
+        name: body.name||'', mobile: body.mobile||'', email: body.email||'', address: body.address||'',
+        role: body.role||'Partner', date: new Date().toLocaleDateString('en-IN'), fee: body.fee||'0',
+        commission: body.commission||'As per grid', brand_name: inv.brand||'Dhangro',
+        domain: body.domain||'', company_name: 'Lakshya Tax Consultancy Services India Private Limited',
+        pan: body.pan||'', gst: body.gst||inv.gstin||'', signature: body.signature||body.name||''
+      }
+      let rendered = tpl.body
+      for (const [k,v] of Object.entries(vars)) rendered = rendered.replaceAll(`{{${k}}}`, String(v))
+      const agr = {
+        id: uuidv4(), templateId: tpl.id, templateSlug: tpl.slug, templateName: tpl.name,
+        recipientName: body.name||'', recipientMobile: body.mobile||'', recipientEmail: body.email||'',
+        variables: vars, renderedHtml: rendered,
+        status: body.accepted ? 'accepted' : 'draft', accepted: !!body.accepted,
+        acceptedAt: body.accepted ? new Date() : null, acceptedIp: body.acceptedIp || '',
+        createdBy: user.email, createdAt: new Date()
+      }
+      await db.collection('agreements').insertOne(agr)
+      return j({ ok:true, agreement: cleanOne(agr) })
+    }
+    if (route.startsWith('/agreements/render/') && method === 'GET') {
+      const id = route.slice('/agreements/render/'.length)
+      const agr = await db.collection('agreements').findOne({ id })
+      if (!agr) return j({ error:'Not found' }, 404)
+      const inv = (await db.collection('settings').findOne({ key:'invoice' }))?.value || {}
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${agr.templateName}</title><style>body{font-family:Inter,Arial,sans-serif;max-width:800px;margin:0 auto;padding:40px;color:#0f172a;line-height:1.6}.brand{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:3px solid #1d4ed8;margin-bottom:24px}.brand img{height:52px}h1{color:#1d4ed8}.stamp{margin-top:32px;padding:12px;background:#f1f5f9;border-radius:10px;font-size:12px;color:#475569}@media print{body{padding:20px}}</style></head><body><div class="brand"><img src="${inv.logo||''}"/><div><div style="font-size:22px;font-weight:900;color:#1d4ed8">${inv.brand||'Dhangro'}</div><div style="font-size:11px;color:#64748b">${inv.address||''} \u2022 ${inv.email||''}</div></div></div>${agr.renderedHtml}<div class="stamp">Agreement ID: ${agr.id}<br/>Generated: ${new Date(agr.createdAt).toLocaleString('en-IN')}<br/>${agr.accepted?`Accepted: ${new Date(agr.acceptedAt).toLocaleString('en-IN')} \u2022 IP: ${agr.acceptedIp||'unknown'}`:'Status: Draft'}</div><script>window.onload=()=>{setTimeout(()=>window.print(),500)}</script></body></html>`
+      return new NextResponse(html, { status: 200, headers: { 'Content-Type':'text/html; charset=utf-8' } })
+    }
+    if (route.startsWith('/agreements/accept/') && method === 'POST') {
+      const id = route.slice('/agreements/accept/'.length)
+      const ip = request.headers.get('x-forwarded-for') || 'unknown'
+      await db.collection('agreements').updateOne({ id }, { $set:{ status:'accepted', accepted:true, acceptedAt:new Date(), acceptedIp: ip, updatedAt:new Date() } })
+      return j({ ok:true })
+    }
+
+    // ===== ADVANCED CUSTOM REPORT =====
+    if (route === '/reports/build' && method === 'POST') {
+      const body = await request.json()
+      const map = { leads:'leads', 'loan-leads':'loanLeads', 'insurance-apps':'insuranceApplications', users:'users', 'webinar-registrations':'webinarRegistrations', 'gromo-logs':'gromoLogs', ledger:'ledger', invoices:'invoices', 'audit-logs':'auditLogs' }
+      const col = map[body.module]
+      if (!col) return j({ error:'Unknown module' }, 400)
+      const filter = {}
+      if (body.from) filter.createdAt = { ...(filter.createdAt||{}), $gte: new Date(body.from) }
+      if (body.to)   filter.createdAt = { ...(filter.createdAt||{}), $lte: new Date(body.to) }
+      if (body.filters) for (const [k,v] of Object.entries(body.filters)) if (v!==undefined && v!=='') filter[k] = v
+      const sortDir = body.sortDir === 'asc' ? 1 : -1
+      const sortField = body.sortBy || 'createdAt'
+      const rows = await db.collection(col).find(filter).sort({ [sortField]: sortDir }).limit(body.limit || 2000).toArray()
+      let groupData = null
+      if (body.groupBy) {
+        const g = {}
+        for (const r of rows) {
+          const key = r[body.groupBy] || 'unspecified'
+          if (!g[key]) g[key] = { key, count:0, sum:0 }
+          g[key].count++
+          if (body.sumField) g[key].sum += Number(r[body.sumField] || 0)
+        }
+        groupData = Object.values(g).sort((a,b)=>b.count-a.count)
+      }
+      return j({ ok:true, count: rows.length, rows: clean(rows), groupData, filter })
+    }
+
+    // ===== BACKUP (JSON dump of key collections) =====
+    if (route === '/backups/create' && method === 'POST') {
+      const cols = ['users','services','categories','menus','pages','leads','webinars','webinarRegistrations','webinarReminders','templates','messageLogs','auditLogs','activityLogs','files','facebookLeadLogs','insuranceApplications','loanProducts','loanLeads','gromoLogs','ledger','invoices','agreementTemplates','agreements','notifications','tasks','settings','roles']
+      const dump = {}
+      for (const c of cols) dump[c] = await db.collection(c).find({}).limit(10000).toArray()
+      const size = Buffer.byteLength(JSON.stringify(dump))
+      const rec = { id: uuidv4(), name: 'backup-'+new Date().toISOString(), size, createdAt: new Date(), collections: cols.length }
+      await db.collection('backups').insertOne(rec)
+      return new NextResponse(JSON.stringify(dump), { status: 200, headers: { 'Content-Type':'application/json', 'Content-Disposition': `attachment; filename="dhangro_backup_${new Date().toISOString().slice(0,10)}.json"` } })
     }
 
     // ===== REPORTS / CSV EXPORT =====
