@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { LogOut, Plus, Pencil, Trash2, Save, Copy, RefreshCw, Sparkles, Download, KeyRound, Zap, ExternalLink } from 'lucide-react'
+import { LogOut, Plus, Pencil, Trash2, Save, Copy, RefreshCw, Sparkles, Download, KeyRound, Zap, ExternalLink, MessageCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, getToken, getUser, clearToken } from '@/lib/api'
 import Link from 'next/link'
@@ -135,6 +135,9 @@ function Admin() {
               <TabsTrigger value="platform">Platform B2B/B2C</TabsTrigger>
               <TabsTrigger value="loan-offer">Loan Offer Link</TabsTrigger>
               <TabsTrigger value="gromo">GroMo/IndiaSales</TabsTrigger>
+              <TabsTrigger value="eko">Eko Fintech</TabsTrigger>
+              <TabsTrigger value="dsc">DSC / PentaSign</TabsTrigger>
+              <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
               <TabsTrigger value="loan-products">Loan Products</TabsTrigger>
               <TabsTrigger value="loan-leads">Loan CRM</TabsTrigger>
               <TabsTrigger value="accounting">Accounting</TabsTrigger>
@@ -203,6 +206,9 @@ function Admin() {
           <TabsContent value="platform" className="mt-4"><PlatformPanel/></TabsContent>
           <TabsContent value="loan-offer" className="mt-4"><LoanOfferPanel/></TabsContent>
           <TabsContent value="gromo" className="mt-4"><GromoPanel/></TabsContent>
+          <TabsContent value="eko" className="mt-4"><EkoPanel/></TabsContent>
+          <TabsContent value="dsc" className="mt-4"><DscPanel/></TabsContent>
+          <TabsContent value="whatsapp" className="mt-4"><WhatsAppPanel/></TabsContent>
           <TabsContent value="loan-products" className="mt-4"><CrudTable title="Loan Products" endpoint="/loan-products" defaultValues={{active:true,commissionType:'percent',commissionValue:2.25,productType:'loan',b2bVisible:true,b2cVisible:false,roleSplit:{retailer:60,distributor:25,whitelabel:15},provider:'gromo'}}
             columns={[{key:'name',label:'Name'},{key:'code',label:'Code'},{key:'productType',label:'Type'},{key:'commissionValue',label:'Commission',render:it=><Badge variant="secondary">{it.commissionType==='percent'?`${it.commissionValue}%`:`₹${it.commissionValue}`}</Badge>},{key:'active',label:'Active',render:it=><Badge variant={it.active?'default':'secondary'}>{it.active?'Yes':'No'}</Badge>}]}
             formFields={[{key:'name',label:'Name'},{key:'code',label:'Code (e.g. PL, CC, HL)'},{key:'productType',label:'Product Type',type:'select',options:[{value:'loan',label:'Loan'},{value:'card',label:'Credit Card'},{value:'account',label:'Account (Demat/Savings)'}]},{key:'commissionType',label:'Commission Type',type:'select',options:[{value:'flat',label:'Flat (INR)'},{value:'percent',label:'Percent (%)'},{value:'slab',label:'Slab (configure JSON)'}]},{key:'commissionValue',label:'Commission Value',type:'number'},{key:'minAmount',label:'Min Amount',type:'number'},{key:'maxAmount',label:'Max Amount',type:'number'},{key:'provider',label:'Provider',type:'select',options:[{value:'gromo',label:'GroMo / IndiaSales'},{value:'other',label:'Other'}]},{key:'active',label:'Active',type:'switch'},{key:'b2bVisible',label:'Visible to B2B partners',type:'switch'},{key:'b2cVisible',label:'Visible to B2C',type:'switch'}]}
@@ -915,6 +921,176 @@ function AdvancedReportsPanel() {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+
+function EkoPanel() {
+  const [e, setE] = useState({ environment:'staging', productionBaseUrl:'https://api.eko.in:25002/ekoicici', stagingBaseUrl:'https://staging.eko.in/ekoicici', developerKey:'', authenticatorKey:'', initiatorId:'', callbackSecret:'', webhookUrl:'', testMode:true, aadhaarRetentionHours:24, services:{}, ipWhitelistStatus:'not_configured' })
+  const [masked, setMasked] = useState({})
+  const [test, setTest] = useState({ aadhaar:'123412341234', mobile:'9917755860', bankIin:'607153', amount:500, pan:'ABCDE1234F' })
+  const [result, setResult] = useState(null)
+
+  useEffect(()=>{ api('/settings/eko').then(v => {
+    if (!v) return
+    const m = {}; const cp = { ...v }
+    for (const f of ['developerKey','authenticatorKey','initiatorId','callbackSecret']) if (v[f] && typeof v[f]==='object' && v[f].masked) { m[f]=v[f].hint; cp[f]='' }
+    setMasked(m); setE(prev => ({ ...prev, ...cp, services: { ...(prev.services||{}), ...(v.services||{}) } }))
+  }).catch(()=>{}) }, [])
+
+  const save = async () => { try { await api('/settings/eko', { method:'PUT', body: e }); toast.success('Eko settings saved (secrets encrypted)'); setE(prev=>({...prev, developerKey:'', authenticatorKey:'', initiatorId:'', callbackSecret:''})) } catch(err){ toast.error(err.message) } }
+  const run = async (kind) => {
+    try {
+      let r
+      if (kind==='headers') r = await api('/eko/generate-headers', { method:'POST', body:{} })
+      else if (kind==='balance') r = await api('/eko/customer-balance', { method:'POST', body:{ mobile: test.mobile } })
+      else if (kind==='pan') r = await api('/eko/pan-verify', { method:'POST', body:{ pan: test.pan, name:'Test User' } })
+      else if (kind==='aeps-bal') r = await api('/eko/aeps/balance-inquiry', { method:'POST', body: test })
+      else if (kind==='aeps-wd') r = await api('/eko/aeps/withdraw', { method:'POST', body: test })
+      else if (kind==='dmt') r = await api('/eko/dmt/send-money', { method:'POST', body:{ amount: test.amount, senderId:'SND01', recipientId:'RCP01' } })
+      else if (kind==='bbps') r = await api('/eko/bbps/pay', { method:'POST', body:{ amount: test.amount, billerId:'ELEC01', customerNumber: test.mobile } })
+      setResult(r); toast.success(kind+' completed')
+    } catch(err){ toast.error(err.message); setResult({error:err.message}) }
+  }
+
+  const svcs = ['aeps','dmt','aadhaar_pay','micro_atm','bbps','recharge','pan_verify','account_verify','balance_inquiry','settlement']
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card className="lg:col-span-2 border-2 border-blue-300">
+        <CardHeader className="bg-blue-50">
+          <CardTitle className="flex items-center gap-2"><KeyRound className="w-5 h-5 text-blue-600"/>Eko v3 Credential Vault (AES-256-CBC encrypted at rest)</CardTitle>
+          <p className="text-sm text-muted-foreground">Server-side headers auto-generate <b>secret-key</b> & <b>secret-key-timestamp</b> from authenticator key via HMAC-SHA256. Never exposed to browser.</p>
+          <p className="text-xs text-orange-700 bg-orange-50 p-2 rounded">Note: Use Eko Developer Portal for endpoint-specific payloads and Aadhaar encryption rules.</p>
+        </CardHeader>
+        <CardContent className="grid md:grid-cols-2 gap-3 pt-4">
+          <div><Label>Environment</Label><Select value={e.environment} onValueChange={v=>setE({...e, environment:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="staging">Staging</SelectItem><SelectItem value="production">Production</SelectItem></SelectContent></Select></div>
+          <div className="flex items-center justify-between p-3 rounded border"><Label>Test/Mock Mode</Label><Switch checked={!!e.testMode} onCheckedChange={v=>setE({...e, testMode:v})}/></div>
+          <div><Label>Developer Key {masked.developerKey && <Badge variant="secondary" className="text-[10px]">{masked.developerKey}</Badge>}</Label><Input type="password" placeholder={masked.developerKey?'(blank = keep existing)':''} value={e.developerKey} onChange={v=>setE({...e, developerKey:v.target.value})}/></div>
+          <div><Label>Initiator ID {masked.initiatorId && <Badge variant="secondary" className="text-[10px]">{masked.initiatorId}</Badge>}</Label><Input type="password" placeholder={masked.initiatorId?'(blank = keep existing)':''} value={e.initiatorId} onChange={v=>setE({...e, initiatorId:v.target.value})}/></div>
+          <div><Label>Authenticator Key {masked.authenticatorKey && <Badge variant="secondary" className="text-[10px]">{masked.authenticatorKey}</Badge>}</Label><Input type="password" placeholder={masked.authenticatorKey?'(blank = keep existing)':''} value={e.authenticatorKey} onChange={v=>setE({...e, authenticatorKey:v.target.value})}/></div>
+          <div><Label>Callback Secret {masked.callbackSecret && <Badge variant="secondary" className="text-[10px]">{masked.callbackSecret}</Badge>}</Label><Input type="password" placeholder={masked.callbackSecret?'(blank = keep existing)':''} value={e.callbackSecret} onChange={v=>setE({...e, callbackSecret:v.target.value})}/></div>
+          <div className="md:col-span-2"><Label>Production Base URL</Label><Input value={e.productionBaseUrl} onChange={v=>setE({...e, productionBaseUrl:v.target.value})}/></div>
+          <div className="md:col-span-2"><Label>Staging Base URL</Label><Input value={e.stagingBaseUrl} onChange={v=>setE({...e, stagingBaseUrl:v.target.value})}/></div>
+          <div><Label>Webhook URL (to register with Eko)</Label><Input value={e.webhookUrl} onChange={v=>setE({...e, webhookUrl:v.target.value})}/></div>
+          <div><Label>Aadhaar Retention (hours)</Label><Input type="number" value={e.aadhaarRetentionHours} onChange={v=>setE({...e, aadhaarRetentionHours:Number(v.target.value)})}/></div>
+          <div className="md:col-span-2 border rounded p-3 bg-slate-50"><Label className="font-bold">Service Toggles</Label><div className="grid grid-cols-2 md:grid-cols-5 gap-2 mt-2">{svcs.map(s=><label key={s} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!e.services?.[s]} onChange={ev=>setE({...e, services:{...(e.services||{}), [s]: ev.target.checked}})}/><span className="capitalize">{s.replace('_',' ')}</span></label>)}</div></div>
+          <div className="md:col-span-2 flex justify-end gap-2"><Button variant="outline" onClick={()=>run('headers')}>Generate Headers</Button><Button className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold" onClick={save}><Save className="w-4 h-4 mr-1"/>Save Eko Settings</Button></div>
+        </CardContent>
+      </Card>
+
+      <Card className="lg:col-span-2">
+        <CardHeader><CardTitle>Test Eko APIs (mocked when Test Mode ON)</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid md:grid-cols-5 gap-3">
+            <div><Label>Aadhaar</Label><Input value={test.aadhaar} onChange={v=>setTest({...test, aadhaar:v.target.value})}/></div>
+            <div><Label>Mobile</Label><Input value={test.mobile} onChange={v=>setTest({...test, mobile:v.target.value})}/></div>
+            <div><Label>Bank IIN</Label><Input value={test.bankIin} onChange={v=>setTest({...test, bankIin:v.target.value})}/></div>
+            <div><Label>Amount</Label><Input type="number" value={test.amount} onChange={v=>setTest({...test, amount:Number(v.target.value)})}/></div>
+            <div><Label>PAN</Label><Input value={test.pan} onChange={v=>setTest({...test, pan:v.target.value.toUpperCase()})}/></div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button className="bg-blue-600 text-white" onClick={()=>run('balance')}>Customer Balance</Button>
+            <Button className="bg-blue-600 text-white" onClick={()=>run('pan')}>PAN Verify</Button>
+            <Button className="bg-emerald-600 text-white" onClick={()=>run('aeps-bal')}>AEPS Balance</Button>
+            <Button className="bg-emerald-600 text-white" onClick={()=>run('aeps-wd')}>AEPS Withdraw</Button>
+            <Button className="bg-orange-600 text-white" onClick={()=>run('dmt')}>DMT Send</Button>
+            <Button className="bg-orange-600 text-white" onClick={()=>run('bbps')}>BBPS Pay</Button>
+          </div>
+          {result && <pre className="bg-slate-900 text-emerald-300 p-3 rounded text-xs overflow-auto max-h-96">{JSON.stringify(result, null, 2)}</pre>}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function DscPanel() {
+  const [d, setD] = useState({ providerName:'PentaSign', panelUrl:'', apiMode:'manual', apiBaseUrl:'', apiKey:'', apiSecret:'', webhookSecret:'', leadTransferEmail:'', leadTransferWebhook:'', statusSyncEnabled:false, declaration:'', defaultCommission:{ type:'flat', value:500 }, workflowStatuses:[] })
+  const [masked, setMasked] = useState({})
+  const [apps, setApps] = useState([])
+  useEffect(()=>{
+    api('/settings/dsc').then(v => { if (!v) return; const m={}; const cp={...v}; for (const f of ['apiKey','apiSecret','webhookSecret']) if (v[f] && typeof v[f]==='object' && v[f].masked) { m[f]=v[f].hint; cp[f]='' } setMasked(m); setD(prev=>({...prev, ...cp})) }).catch(()=>{})
+    api('/dsc-applications').then(setApps).catch(()=>{})
+  }, [])
+  const save = async () => { try { await api('/settings/dsc', { method:'PUT', body: d }); toast.success('DSC settings saved'); setD(prev=>({...prev, apiKey:'', apiSecret:'', webhookSecret:''})) } catch(e){ toast.error(e.message) } }
+  const forward = async (id) => { try { await api('/dsc/forward', { method:'POST', body:{ applicationId: id } }); toast.success('Sent to '+d.providerName); api('/dsc-applications').then(setApps) } catch(e){ toast.error(e.message) } }
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card className="lg:col-span-2 border-2 border-blue-300">
+        <CardHeader className="bg-blue-50"><CardTitle>DSC / PentaSign Partner Settings</CardTitle></CardHeader>
+        <CardContent className="grid md:grid-cols-2 gap-3 pt-4">
+          <div><Label>Provider Name</Label><Input value={d.providerName} onChange={e=>setD({...d, providerName:e.target.value})}/></div>
+          <div><Label>Panel URL</Label><Input value={d.panelUrl} onChange={e=>setD({...d, panelUrl:e.target.value})}/></div>
+          <div><Label>API Mode</Label><Select value={d.apiMode} onValueChange={v=>setD({...d, apiMode:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="manual">Manual (email/panel)</SelectItem><SelectItem value="api">API integration</SelectItem><SelectItem value="future">Future / TBD</SelectItem></SelectContent></Select></div>
+          <div><Label>API Base URL</Label><Input value={d.apiBaseUrl} onChange={e=>setD({...d, apiBaseUrl:e.target.value})}/></div>
+          <div><Label>API Key {masked.apiKey && <Badge variant="secondary" className="text-[10px]">{masked.apiKey}</Badge>}</Label><Input type="password" placeholder={masked.apiKey?'(blank keeps existing)':''} value={d.apiKey} onChange={e=>setD({...d, apiKey:e.target.value})}/></div>
+          <div><Label>API Secret {masked.apiSecret && <Badge variant="secondary" className="text-[10px]">{masked.apiSecret}</Badge>}</Label><Input type="password" placeholder={masked.apiSecret?'(blank keeps existing)':''} value={d.apiSecret} onChange={e=>setD({...d, apiSecret:e.target.value})}/></div>
+          <div><Label>Lead Transfer Email</Label><Input value={d.leadTransferEmail} onChange={e=>setD({...d, leadTransferEmail:e.target.value})}/></div>
+          <div><Label>Lead Transfer Webhook</Label><Input value={d.leadTransferWebhook} onChange={e=>setD({...d, leadTransferWebhook:e.target.value})}/></div>
+          <div className="flex items-center justify-between p-3 border rounded"><Label>Status Sync Enabled</Label><Switch checked={!!d.statusSyncEnabled} onCheckedChange={v=>setD({...d, statusSyncEnabled:v})}/></div>
+          <div className="grid grid-cols-2 gap-2"><div><Label>Commission Type</Label><Select value={d.defaultCommission?.type||'flat'} onValueChange={v=>setD({...d, defaultCommission:{...(d.defaultCommission||{}), type:v}})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="flat">Flat</SelectItem><SelectItem value="percent">Percent</SelectItem><SelectItem value="slab">Slab</SelectItem></SelectContent></Select></div><div><Label>Value</Label><Input type="number" value={d.defaultCommission?.value||0} onChange={e=>setD({...d, defaultCommission:{...(d.defaultCommission||{}), value:Number(e.target.value)}})}/></div></div>
+          <div className="md:col-span-2"><Label>Declaration (public-facing)</Label><Textarea rows={4} value={d.declaration} onChange={e=>setD({...d, declaration:e.target.value})}/></div>
+          <div className="md:col-span-2 flex justify-end"><Button className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold" onClick={save}><Save className="w-4 h-4 mr-1"/>Save DSC Settings</Button></div>
+        </CardContent>
+      </Card>
+
+      <Card className="lg:col-span-2">
+        <CardHeader className="flex flex-row items-center justify-between"><CardTitle>DSC Partner Applications <Badge variant="secondary">{apps.length}</Badge></CardTitle><Link href="/apply/dsc-partner" target="_blank"><Button variant="outline" size="sm"><ExternalLink className="w-4 h-4 mr-1"/>Open Public Form</Button></Link></CardHeader>
+        <CardContent><Table><TableHeader><TableRow><TableHead>When</TableHead><TableHead>Applicant</TableHead><TableHead>Mobile</TableHead><TableHead>PAN</TableHead><TableHead>Aadhaar</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader><TableBody>
+          {apps.map(a => <TableRow key={a.id}><TableCell className="text-xs">{new Date(a.createdAt).toLocaleString('en-IN')}</TableCell><TableCell>{a.applicantName}<div className="text-[10px] text-muted-foreground">{a.city}, {a.state}</div></TableCell><TableCell>{a.mobile}</TableCell><TableCell className="font-mono text-xs">{a.pan}</TableCell><TableCell className="font-mono text-xs">{a.aadhaarMasked}</TableCell><TableCell><Badge variant={a.status==='activated'?'default':a.status==='rejected'?'destructive':'secondary'}>{a.status}</Badge></TableCell><TableCell>{a.status==='new' && <Button size="sm" onClick={()=>forward(a.id)} className="bg-blue-600 text-white">Forward</Button>}</TableCell></TableRow>)}
+          {apps.length===0 && <TableRow><TableCell colSpan={7} className="text-center py-6 text-muted-foreground">No applications yet</TableCell></TableRow>}
+        </TableBody></Table></CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function WhatsAppPanel() {
+  const [w, setW] = useState({ mode:'manual', provider:'', apiUrl:'', apiToken:'', senderNumber:'', templateId:'', webhookSecret:'', moduleDefaults:{}, autoSendInvoice:false, autoSendReceipt:false, autoSendReminders:false, manualNotice:'' })
+  const [masked, setMasked] = useState({})
+  const [logs, setLogs] = useState([])
+  const [test, setTest] = useState({ mobile:'9917755860', message:'Hello from Dhangro!', mode:'manual' })
+  useEffect(()=>{ api('/settings/whatsapp').then(v => { if (!v) return; const m={}; const cp={...v}; for (const f of ['apiToken','apiKey','webhookSecret']) if (v[f] && typeof v[f]==='object' && v[f].masked) { m[f]=v[f].hint; cp[f]='' } setMasked(m); setW(prev=>({...prev, ...cp})) }).catch(()=>{}); api('/wa-logs').then(setLogs).catch(()=>{}) }, [])
+  const save = async () => { try { await api('/settings/whatsapp', { method:'PUT', body: w }); toast.success('WhatsApp settings saved'); setW(prev=>({...prev, apiToken:'', webhookSecret:''})) } catch(e){ toast.error(e.message) } }
+  const send = async () => { try { const r = await api('/whatsapp/send', { method:'POST', body: test }); if (r.link) window.open(r.link, '_blank'); toast.success(r.mode==='manual'?'Link opened in new tab':'Sent via API'); api('/wa-logs').then(setLogs) } catch(e){ toast.error(e.message) } }
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card className="lg:col-span-2 border-2 border-emerald-300">
+        <CardHeader className="bg-emerald-50"><CardTitle className="flex items-center gap-2"><MessageCircle className="w-5 h-5 text-emerald-600"/>WhatsApp Dual-Mode Configuration</CardTitle></CardHeader>
+        <CardContent className="grid md:grid-cols-2 gap-3 pt-4">
+          <div><Label>Mode</Label><Select value={w.mode} onValueChange={v=>setW({...w, mode:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="manual">Manual (Click-to-Chat)</SelectItem><SelectItem value="api">API (auto-send)</SelectItem><SelectItem value="both">Both</SelectItem></SelectContent></Select></div>
+          <div><Label>Provider</Label><Select value={w.provider||''} onValueChange={v=>setW({...w, provider:v})}><SelectTrigger><SelectValue placeholder="Select..."/></SelectTrigger><SelectContent><SelectItem value="wati">WATI</SelectItem><SelectItem value="interakt">Interakt</SelectItem><SelectItem value="gupshup">Gupshup</SelectItem><SelectItem value="meta_cloud">Meta Cloud API</SelectItem><SelectItem value="aisensy">AiSensy</SelectItem></SelectContent></Select></div>
+          <div className="md:col-span-2"><Label>API URL</Label><Input value={w.apiUrl} onChange={e=>setW({...w, apiUrl:e.target.value})}/></div>
+          <div><Label>API Token {masked.apiToken && <Badge variant="secondary" className="text-[10px]">{masked.apiToken}</Badge>}</Label><Input type="password" placeholder={masked.apiToken?'(blank keeps existing)':''} value={w.apiToken} onChange={e=>setW({...w, apiToken:e.target.value})}/></div>
+          <div><Label>Sender Number</Label><Input value={w.senderNumber} onChange={e=>setW({...w, senderNumber:e.target.value})}/></div>
+          <div><Label>Template ID</Label><Input value={w.templateId} onChange={e=>setW({...w, templateId:e.target.value})}/></div>
+          <div><Label>Webhook Secret {masked.webhookSecret && <Badge variant="secondary" className="text-[10px]">{masked.webhookSecret}</Badge>}</Label><Input type="password" placeholder={masked.webhookSecret?'(blank keeps existing)':''} value={w.webhookSecret} onChange={e=>setW({...w, webhookSecret:e.target.value})}/></div>
+          <div className="flex items-center justify-between p-3 border rounded"><Label>Auto-send Invoices (API)</Label><Switch checked={!!w.autoSendInvoice} onCheckedChange={v=>setW({...w, autoSendInvoice:v})}/></div>
+          <div className="flex items-center justify-between p-3 border rounded"><Label>Auto-send Receipts (API)</Label><Switch checked={!!w.autoSendReceipt} onCheckedChange={v=>setW({...w, autoSendReceipt:v})}/></div>
+          <div className="flex items-center justify-between p-3 border rounded"><Label>Auto-send Webinar Reminders</Label><Switch checked={!!w.autoSendReminders} onCheckedChange={v=>setW({...w, autoSendReminders:v})}/></div>
+          <div className="md:col-span-2"><Label>Manual-mode Notice</Label><Input value={w.manualNotice||''} onChange={e=>setW({...w, manualNotice:e.target.value})}/></div>
+          <div className="md:col-span-2 flex justify-end"><Button className="bg-gradient-to-r from-emerald-600 to-blue-600 text-white font-bold" onClick={save}><Save className="w-4 h-4 mr-1"/>Save WhatsApp Settings</Button></div>
+        </CardContent>
+      </Card>
+      <Card className="lg:col-span-2"><CardHeader><CardTitle>Test WhatsApp Send</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid md:grid-cols-3 gap-3">
+            <div><Label>Mobile</Label><Input value={test.mobile} onChange={e=>setTest({...test, mobile:e.target.value})}/></div>
+            <div className="md:col-span-2"><Label>Message</Label><Input value={test.message} onChange={e=>setTest({...test, message:e.target.value})}/></div>
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={()=>{setTest({...test, mode:'manual'}); setTimeout(send, 100)}} className="bg-emerald-600 text-white"><MessageCircle className="w-4 h-4 mr-1"/>Open Manual (wa.me)</Button>
+            <Button onClick={()=>{setTest({...test, mode:'api'}); setTimeout(send, 100)}} className="bg-blue-600 text-white"><Send className="w-4 h-4 mr-1"/>Send via API</Button>
+          </div>
+        </CardContent>
+      </Card>
+      <Card className="lg:col-span-2"><CardHeader><CardTitle>WhatsApp Logs <Badge variant="secondary">{logs.length}</Badge></CardTitle></CardHeader>
+        <CardContent><Table><TableHeader><TableRow><TableHead>When</TableHead><TableHead>Mode</TableHead><TableHead>Mobile</TableHead><TableHead>Module</TableHead><TableHead>Message</TableHead><TableHead>Status</TableHead></TableRow></TableHeader><TableBody>
+          {logs.map(l => <TableRow key={l.id}><TableCell className="text-xs">{new Date(l.createdAt).toLocaleString('en-IN')}</TableCell><TableCell><Badge variant={l.mode==='api'?'default':'secondary'}>{l.mode}</Badge></TableCell><TableCell>{l.mobile}</TableCell><TableCell className="text-xs">{l.module}</TableCell><TableCell className="text-xs max-w-xs truncate">{l.message}</TableCell><TableCell><Badge variant={l.status==='sent'||l.status==='link_generated'?'default':'destructive'}>{l.status}</Badge></TableCell></TableRow>)}
+          {logs.length===0 && <TableRow><TableCell colSpan={6} className="text-center py-6 text-muted-foreground">No WhatsApp logs yet</TableCell></TableRow>}
+        </TableBody></Table></CardContent>
+      </Card>
+    </div>
   )
 }
 

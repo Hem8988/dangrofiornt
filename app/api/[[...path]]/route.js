@@ -71,6 +71,35 @@ function maskSecret(val, keep = 4) {
   return '•'.repeat(Math.max(4, v.length - keep)) + v.slice(-keep)
 }
 
+// ===== Aadhaar mask (server-side) =====
+function maskAadhaar(a) {
+  const digits = String(a||'').replace(/\D/g,'')
+  if (digits.length < 4) return ''
+  return 'XXXX-XXXX-' + digits.slice(-4)
+}
+
+// ===== Eko v3 helpers =====
+function generateEkoSecretKey(authenticatorKey) {
+  const ts = String(Date.now())
+  try {
+    // Standard Eko signing: HMAC-SHA256(authKey, timestamp) base64 encoded
+    const keyBuf = /^[A-Za-z0-9+/=]+$/.test(authenticatorKey) && authenticatorKey.length > 20 ? Buffer.from(authenticatorKey, 'base64') : Buffer.from(authenticatorKey, 'utf8')
+    const hmac = crypto.createHmac('sha256', keyBuf)
+    hmac.update(ts)
+    return { secretKey: hmac.digest('base64'), secretKeyTimestamp: ts }
+  } catch {
+    return { secretKey: '', secretKeyTimestamp: ts, error: 'invalid_auth_key' }
+  }
+}
+function buildEkoHeaders({ developerKey, secretKey, secretKeyTimestamp }) {
+  return {
+    'developer_key': developerKey || '',
+    'secret-key': secretKey || '',
+    'secret-key-timestamp': secretKeyTimestamp || String(Date.now()),
+    'Content-Type': 'application/x-www-form-urlencoded'
+  }
+}
+
 async function ensureSeed(db) {
   const users = db.collection('users')
   const existing = await users.findOne({ email: 'admin@dhangro.com' })
@@ -510,6 +539,113 @@ async function ensureSeed(db) {
     await db.collection('settings').updateOne({ key:'step4Version' }, { $set:{ key:'step4Version', value: 1, updatedAt:new Date() } }, { upsert:true })
   }
 
+  // ===== Step 5: Eko v3 + DSC + WhatsApp (v1, idempotent) =====
+  const s5 = await db.collection('settings').findOne({ key: 'step5Version' })
+  if (!s5 || s5.value !== 1) {
+    // Eko credential vault + service toggles
+    const eko = {
+      environment: 'staging',
+      productionBaseUrl: 'https://api.eko.in:25002/ekoicici',
+      stagingBaseUrl: 'https://staging.eko.in/ekoicici',
+      developerKey: '',
+      initiatorId: '',
+      authenticatorKey: '',
+      secretKeyMode: 'auto',
+      callbackSecret: '',
+      webhookUrl: '',
+      ipWhitelistStatus: 'not_configured',
+      portStatus: 'not_verified',
+      services: {
+        aeps: false,
+        dmt: false,
+        aadhaar_pay: false,
+        micro_atm: false,
+        bbps: false,
+        recharge: false,
+        pan_verify: false,
+        account_verify: false,
+        balance_inquiry: false,
+        settlement: false
+      },
+      dailyAuthRequired: true,
+      lastAuthAt: null,
+      aadhaarRetentionHours: 24,
+      testMode: true
+    }
+    await db.collection('settings').updateOne({ key:'eko' }, { $set:{ key:'eko', value: eko, updatedAt:new Date() } }, { upsert:true })
+
+    // DSC / PentaSign settings
+    const dsc = {
+      providerName: 'PentaSign',
+      panelUrl: '',
+      apiMode: 'manual',
+      apiBaseUrl: '',
+      apiKey: '',
+      apiSecret: '',
+      webhookSecret: '',
+      leadTransferEmail: 'info@dhangro.com',
+      leadTransferWebhook: '',
+      statusSyncEnabled: false,
+      declaration: 'Dhangro collects DSC Partner Associate registration leads and forwards them for activation through the authorized DSC service/provider panel. DSC issuance, KYC verification, certificate approval, pricing, commission, regulatory compliance and partner activation are handled by the respective DSC provider/authorized system. Dhangro is not the certifying authority.',
+      defaultCommission: { type:'flat', value: 500, roleSplit: { retailer: 60, distributor: 25, whitelabel: 15 } },
+      workflowStatuses: ['new','documents_pending','documents_submitted','under_review','sent_to_pentasign','id_creation_pending','id_created','training_pending','activated','rejected','closed']
+    }
+    await db.collection('settings').updateOne({ key:'dsc' }, { $set:{ key:'dsc', value: dsc, updatedAt:new Date() } }, { upsert:true })
+
+    // WhatsApp dual-mode settings
+    const wa = {
+      mode: 'manual', // 'api' | 'manual' | 'both'
+      provider: '',
+      apiUrl: '',
+      apiToken: '',
+      senderNumber: '',
+      templateId: '',
+      webhookSecret: '',
+      defaultMessageType: 'text',
+      moduleDefaults: { invoice:'manual', receipt:'manual', webinar_reminder:'manual', lead_followup:'manual', commission_alert:'manual', payment_reminder:'manual' },
+      autoSendInvoice: false,
+      autoSendReceipt: false,
+      autoSendReminders: false,
+      manualNotice: 'Manual WhatsApp mode opens WhatsApp with pre-filled message. Delivery confirmation is not available without API.'
+    }
+    await db.collection('settings').updateOne({ key:'whatsapp' }, { $set:{ key:'whatsapp', value: wa, updatedAt:new Date() } }, { upsert:true })
+
+    // Eko wallets & DSC collections
+    await db.collection('ekoWallets').createIndex({ userId: 1, walletType: 1 }, { unique: true }).catch(()=>{})
+    await db.collection('ekoTransactions').createIndex({ userId: 1, createdAt: -1 }).catch(()=>{})
+    await db.collection('ekoApiLogs').createIndex({ createdAt: -1 }).catch(()=>{})
+    await db.collection('dscApplications').createIndex({ createdAt: -1 }).catch(()=>{})
+    await db.collection('waLogs').createIndex({ createdAt: -1 }).catch(()=>{})
+
+    // Add DSC as a service if missing
+    const dscSvc = await db.collection('services').findOne({ slug: 'dsc-partner-associate' })
+    if (!dscSvc) {
+      const cat = await db.collection('categories').findOne({ slug: 'academy' })
+      await db.collection('services').insertOne({
+        id: uuidv4(),
+        name: 'DSC Partner Associate',
+        slug: 'dsc-partner-associate',
+        categoryId: cat?.id || null,
+        categorySlug: cat?.slug || 'academy',
+        icon: '🔏',
+        banner: '',
+        description: 'Become a Digital Signature Certificate partner via PentaSign network. Earn commission on every DSC issued.',
+        price: 0,
+        commission: { type:'flat', value: 500 },
+        serviceType: 'lead',
+        visibleTo: ['b2c','retailer','distributor','whitelabel','staff','super_admin'],
+        requiresKyc: true,
+        externalUrl: '/apply/dsc-partner',
+        active: true,
+        showOnWebsite: true,
+        createdAt: new Date()
+      })
+    }
+
+    await db.collection('settings').updateOne({ key:'step5Version' }, { $set:{ key:'step5Version', value: 1, updatedAt:new Date() } }, { upsert:true })
+  }
+
+
 
 
 
@@ -771,8 +907,34 @@ async function handleRoute(request, { params }) {
     }
     if (route === '/public/loan-products' && method === 'GET') {
       const list = await db.collection('loanProducts').find({ active: true }).sort({ createdAt: 1 }).toArray()
-      // Do not expose commission publicly
       return j(list.map(p => ({ id:p.id, name:p.name, code:p.code, productType:p.productType, minAmount:p.minAmount||0, maxAmount:p.maxAmount||0, b2cVisible:!!p.b2cVisible, b2bVisible: p.b2bVisible !== false })))
+    }
+    if (route === '/public/dsc-config' && method === 'GET') {
+      const s = await db.collection('settings').findOne({ key:'dsc' })
+      const v = s?.value || {}
+      return j({ providerName: v.providerName, declaration: v.declaration, workflowStatuses: v.workflowStatuses||[] })
+    }
+    if (route === '/public/dsc-application' && method === 'POST') {
+      const body = await request.json()
+      const cfg = (await db.collection('settings').findOne({ key:'dsc' }))?.value || {}
+      if (!body.consentAccepted) return j({ error:'Consent required' }, 400)
+      if (!body.name || !body.mobile || !body.pan) return j({ error:'Name, mobile & PAN required' }, 400)
+      const app = {
+        id: uuidv4(),
+        applicantName: body.name, mobile: body.mobile, email: body.email||'',
+        pan: String(body.pan).toUpperCase(), aadhaarMasked: maskAadhaar(body.aadhaar),
+        aadhaarEnc: body.aadhaar ? aesEncrypt(body.aadhaar) : '',
+        businessName: body.businessName||'', address: body.address||'', state: body.state||'', city: body.city||'', pincode: body.pincode||'', gstin: body.gstin||'',
+        photo: body.photo||'', panProof: body.panProof||'', aadhaarProof: body.aadhaarProof||'', bankProof: body.bankProof||'', businessProof: body.businessProof||'',
+        experience: body.experience||'',
+        consentAccepted: true, consentTimestamp: new Date(), consentText: cfg.declaration||'',
+        status: 'new', workflowStage: 'new', partnerCode: 'PENTASIGN',
+        source: body.source||'website',
+        createdAt: new Date()
+      }
+      await db.collection('dscApplications').insertOne(app)
+      await db.collection('leads').insertOne({ id: uuidv4(), name: app.applicantName, mobile: app.mobile, email: app.email, city: app.city, state: app.state, serviceInterest: 'DSC Partner Associate - '+cfg.providerName, source:'dsc_application', status:'new', tags:['dsc_partner','pentasign'], dscApplicationId: app.id, createdAt: new Date() })
+      return j({ ok:true, application: cleanOne(app), note: 'Your application has been received. Our team will contact you shortly.' })
     }
 
     // ===== FACEBOOK WEBHOOK =====
@@ -848,7 +1010,12 @@ async function handleRoute(request, { params }) {
       '/agreements': 'agreements',
       '/notifications': 'notifications',
       '/tasks': 'tasks',
-      '/backups': 'backups'
+      '/backups': 'backups',
+      '/eko-wallets': 'ekoWallets',
+      '/eko-transactions': 'ekoTransactions',
+      '/eko-logs': 'ekoApiLogs',
+      '/dsc-applications': 'dscApplications',
+      '/wa-logs': 'waLogs'
     }
     // /:key list & create
     for (const [rt, col] of Object.entries(collectionRoutes)) {
@@ -901,7 +1068,7 @@ async function handleRoute(request, { params }) {
     }
 
     // ===== SETTINGS (by key) =====
-    const SECRET_FIELDS = { gromo: ['organisationApiKey','encryptionKey','webhookSecret'], facebook:['appSecret','accessToken','webhookSecret'], whatsapp:['apiKey'], sms:['apiKey'], smtp:['password'], platform:['paymentGateway.keySecret'] }
+    const SECRET_FIELDS = { gromo: ['organisationApiKey','encryptionKey','webhookSecret'], facebook:['appSecret','accessToken','webhookSecret'], whatsapp:['apiToken','apiKey','webhookSecret'], sms:['apiKey'], smtp:['password'], platform:['paymentGateway.keySecret'], eko:['developerKey','authenticatorKey','callbackSecret','initiatorId'], dsc:['apiKey','apiSecret','webhookSecret'] }
     const maskSettingsValue = (key, value) => {
       if (!value) return value
       const out = JSON.parse(JSON.stringify(value))
@@ -1102,6 +1269,216 @@ async function handleRoute(request, { params }) {
       }
 
       return j({ error: `GroMo route ${route} not found` }, 404)
+    }
+
+    // ===== EKO v3 Fintech Adapter (B2B only) =====
+    if (route.startsWith('/eko/')) {
+      const allowedRoles = ['super_admin','staff','whitelabel_admin','distributor','retailer']
+      if (!allowedRoles.includes(user.role)) return j({ error: 'Eko fintech is B2B partner only' }, 403)
+      const cfg = (await db.collection('settings').findOne({ key:'eko' }))?.value || {}
+      const base = cfg.environment === 'production' ? (cfg.productionBaseUrl || 'https://api.eko.in:25002/ekoicici') : (cfg.stagingBaseUrl || 'https://staging.eko.in/ekoicici')
+      const authKey = aesDecrypt(cfg.authenticatorKey || '')
+      const devKey = aesDecrypt(cfg.developerKey || '')
+      const initiator = aesDecrypt(cfg.initiatorId || '') || cfg.initiatorId
+      const hasCreds = !!(devKey && authKey && initiator)
+      const testMode = !hasCreds || cfg.testMode
+
+      async function ekoCall(endpoint, formData, methodOverride) {
+        const started = Date.now()
+        const url = `${base}${endpoint.startsWith('/')?endpoint:'/'+endpoint}`
+        try {
+          if (testMode) return { mocked:true, url, formData, latency_ms: Date.now()-started }
+          const { secretKey, secretKeyTimestamp } = generateEkoSecretKey(authKey)
+          const headers = buildEkoHeaders({ developerKey: devKey, secretKey, secretKeyTimestamp })
+          const body = new URLSearchParams({ initiator_id: initiator, ...formData }).toString()
+          const res = await fetch(url, { method: methodOverride || 'PUT', headers, body })
+          const text = await res.text()
+          let data; try { data = JSON.parse(text) } catch { data = { raw: text } }
+          return { status: res.status, ok: res.ok, data, latency_ms: Date.now()-started }
+        } catch (err) {
+          return { ok:false, error: String(err?.message||err), latency_ms: Date.now()-started }
+        }
+      }
+      async function logEko(action, req_body, res_body, meta={}) {
+        await db.collection('ekoApiLogs').insertOne({ id: uuidv4(), userId: user.id, action, environment: cfg.environment, request: req_body, response: res_body, ...meta, createdAt: new Date() })
+      }
+      function postWallet(userId, walletType, delta, narration, meta={}) {
+        return db.collection('ekoWallets').findOneAndUpdate(
+          { userId, walletType },
+          { $inc: { balance: delta }, $set: { updatedAt: new Date() }, $setOnInsert: { id: uuidv4(), createdAt: new Date() } },
+          { upsert: true, returnDocument:'after' }
+        ).then(async w => {
+          const bal = (w.value?.balance ?? w.balance ?? 0)
+          await db.collection('ledger').insertOne({ id: uuidv4(), voucherType:'Eko '+walletType, voucherNo: 'EKO-'+uuidv4().slice(0,8), voucherDate:new Date(), userId, role: user.role, walletType, ledger: 'Eko '+walletType, debit: delta<0?-delta:0, credit: delta>0?delta:0, narration, ...meta, createdBy: user.email, createdAt:new Date() })
+          return bal
+        })
+      }
+
+      if (route === '/eko/generate-headers' && method === 'POST') {
+        // Debug helper: return current signed headers (masked)
+        const { secretKey, secretKeyTimestamp, error } = generateEkoSecretKey(authKey)
+        return j({ ok: !error, secretKey: maskSecret(secretKey), secretKeyTimestamp, developerKey: maskSecret(devKey), initiatorId: maskSecret(initiator), baseUrl: base, hasCreds })
+      }
+
+      // Get balance for a merchant/mobile
+      if (route === '/eko/customer-balance' && method === 'POST') {
+        const body = await request.json()
+        const endpoint = `/v1/customers/mobile_number:${body.mobile}/balance`
+        const resp = await ekoCall(endpoint, {}, 'GET')
+        if (resp.mocked) resp.data = { status: 0, response_status_id: 0, message: 'Success', data: { balance: 10000, mobile_number: body.mobile } }
+        await logEko('customer-balance', { mobile: maskSecret(body.mobile) }, resp)
+        return j(resp)
+      }
+
+      // PAN verification
+      if (route === '/eko/pan-verify' && method === 'POST') {
+        const body = await request.json()
+        const resp = await ekoCall('/v1/tools/pan/verify', { pan_number: (body.pan||'').toUpperCase(), name: body.name||'' }, 'POST')
+        if (resp.mocked) resp.data = { status: 0, message: 'Verified', data: { pan: body.pan, name_matched: true } }
+        await logEko('pan-verify', { pan: maskSecret(body.pan, 4) }, resp)
+        return j(resp)
+      }
+
+      // AEPS 2FA / balance inquiry (illustrative)
+      if (route === '/eko/aeps/balance-inquiry' && method === 'POST') {
+        const body = await request.json()
+        const endpoint = '/v1/agent/aeps/balance-inquiry'
+        const form = { user_code: body.userCode||'', customer_aadhaar_number: body.aadhaar||'', customer_id: body.customerId||'', bank_iin: body.bankIin||'', service_provider: body.serviceProvider||'AGS', mobile_number: body.mobile||'', reference_number: uuidv4() }
+        const resp = await ekoCall(endpoint, form, 'PUT')
+        if (resp.mocked) resp.data = { status: 0, message: 'Success', data: { balance: 4500, bank_rrn: 'RRN'+Date.now(), transaction_id: uuidv4().slice(0,12) } }
+        const success = (resp.ok || resp.mocked) && resp.data?.status === 0
+        const txn = { id: uuidv4(), userId: user.id, service:'AEPS_BAL', mobile: body.mobile, aadhaarMasked: maskAadhaar(body.aadhaar), amount: 0, status: success?'success':'failed', ekoTxnId: resp.data?.data?.transaction_id||'', provider:'eko', request: form, response: resp, createdAt: new Date() }
+        await db.collection('ekoTransactions').insertOne(txn)
+        await logEko('aeps-balance', { mobile: body.mobile, aadhaar: maskAadhaar(body.aadhaar) }, resp)
+        return j({ ok: success, transaction: cleanOne(txn) })
+      }
+
+      // AEPS Cash Withdrawal
+      if (route === '/eko/aeps/withdraw' && method === 'POST') {
+        const body = await request.json()
+        const amount = Number(body.amount||0)
+        if (amount <= 0 || amount > 10000) return j({ error: 'Invalid amount (10-10000)' }, 400)
+        const endpoint = '/v1/agent/aeps/withdraw'
+        const form = { user_code: body.userCode||'', customer_aadhaar_number: body.aadhaar||'', customer_id: body.customerId||'', bank_iin: body.bankIin||'', service_provider: body.serviceProvider||'AGS', mobile_number: body.mobile||'', amount, reference_number: uuidv4() }
+        const resp = await ekoCall(endpoint, form, 'PUT')
+        if (resp.mocked) resp.data = { status: 0, message: 'Success', data: { balance: 4500-amount, bank_rrn: 'RRN'+Date.now(), transaction_id: uuidv4().slice(0,12) } }
+        const success = (resp.ok || resp.mocked) && resp.data?.status === 0
+        const commission = Number((amount * 0.4 / 100).toFixed(2)) // sample 0.4%
+        if (success) await postWallet(user.id, 'aeps_commission', commission, `AEPS cash withdrawal ₹${amount}`, { transactionId: resp.data?.data?.transaction_id||'' })
+        const txn = { id: uuidv4(), userId: user.id, service:'AEPS_WITHDRAW', mobile: body.mobile, aadhaarMasked: maskAadhaar(body.aadhaar), amount, commission, status: success?'success':'failed', ekoTxnId: resp.data?.data?.transaction_id||'', bankRrn: resp.data?.data?.bank_rrn||'', provider:'eko', createdAt: new Date() }
+        await db.collection('ekoTransactions').insertOne(txn)
+        await logEko('aeps-withdraw', { mobile: body.mobile, aadhaar: maskAadhaar(body.aadhaar), amount }, resp, { txnId: txn.id })
+        return j({ ok: success, transaction: cleanOne(txn) })
+      }
+
+      // DMT — send money
+      if (route === '/eko/dmt/send-money' && method === 'POST') {
+        const body = await request.json()
+        const amount = Number(body.amount||0)
+        if (amount <= 0) return j({ error: 'Amount required' }, 400)
+        const endpoint = '/v2/fundtransfer'
+        const form = { sender_id: body.senderId||'', recipient_id: body.recipientId||'', amount, service_provider: body.serviceProvider||'imps' }
+        const resp = await ekoCall(endpoint, form, 'PUT')
+        if (resp.mocked) resp.data = { status: 0, message: 'Transaction Successful', data: { tid: uuidv4().slice(0,12), amount, service_charge: 5, gst: 0.9 } }
+        const success = (resp.ok || resp.mocked) && resp.data?.status === 0
+        const commission = Number((amount * 0.15 / 100).toFixed(2))
+        if (success) await postWallet(user.id, 'dmt_commission', commission, `DMT ₹${amount}`, { transactionId: resp.data?.data?.tid||'' })
+        const txn = { id: uuidv4(), userId: user.id, service:'DMT_SEND', amount, commission, status: success?'success':'failed', ekoTxnId: resp.data?.data?.tid||'', provider:'eko', createdAt: new Date() }
+        await db.collection('ekoTransactions').insertOne(txn)
+        await logEko('dmt-send', form, resp, { txnId: txn.id })
+        return j({ ok: success, transaction: cleanOne(txn) })
+      }
+
+      // BBPS
+      if (route === '/eko/bbps/pay' && method === 'POST') {
+        const body = await request.json()
+        const amount = Number(body.amount||0)
+        const endpoint = '/v1/bbps/pay'
+        const form = { biller_id: body.billerId||'', customer_number: body.customerNumber||'', amount }
+        const resp = await ekoCall(endpoint, form, 'PUT')
+        if (resp.mocked) resp.data = { status: 0, message: 'BBPS Success', data: { txn_id: uuidv4().slice(0,12), amount } }
+        const success = (resp.ok || resp.mocked) && resp.data?.status === 0
+        const commission = Number((amount * 0.2 / 100).toFixed(2))
+        if (success) await postWallet(user.id, 'bbps_commission', commission, `BBPS ₹${amount}`)
+        const txn = { id: uuidv4(), userId: user.id, service:'BBPS', amount, commission, status: success?'success':'failed', ekoTxnId: resp.data?.data?.txn_id||'', provider:'eko', createdAt: new Date() }
+        await db.collection('ekoTransactions').insertOne(txn)
+        await logEko('bbps-pay', form, resp, { txnId: txn.id })
+        return j({ ok: success, transaction: cleanOne(txn) })
+      }
+
+      // Aadhaar OTP send (eKYC)
+      if (route === '/eko/ekyc/aadhaar-otp' && method === 'POST') {
+        const body = await request.json()
+        if (!body.aadhaar || !body.consentAccepted) return j({ error: 'Aadhaar + consent required' }, 400)
+        // Store encrypted Aadhaar with retention
+        const retentionHours = cfg.aadhaarRetentionHours || 24
+        await db.collection('ekoKycRequests').insertOne({ id: uuidv4(), userId: user.id, aadhaarMasked: maskAadhaar(body.aadhaar), aadhaarEnc: aesEncrypt(body.aadhaar), consentAccepted:true, consentTimestamp: new Date(), expiresAt: new Date(Date.now()+retentionHours*60*60*1000), status:'otp_sent', createdAt: new Date() })
+        const resp = await ekoCall('/v1/agent/kyc/aadhaar/otp', { aadhaar_number: body.aadhaar, purpose: 'eKYC' }, 'PUT')
+        if (resp.mocked) resp.data = { status: 0, message: 'OTP sent to Aadhaar-linked mobile', data: { txn_id: uuidv4().slice(0,12) } }
+        await logEko('aadhaar-otp', { aadhaar: maskAadhaar(body.aadhaar) }, resp)
+        return j({ ok: resp.ok, ekoTxnId: resp.data?.data?.txn_id, aadhaarMasked: maskAadhaar(body.aadhaar) })
+      }
+
+      // Transaction inquiry
+      if (route === '/eko/transaction-inquiry' && method === 'POST') {
+        const body = await request.json()
+        const resp = await ekoCall(`/v1/transactions/inquiry/${body.txnId}`, {}, 'GET')
+        if (resp.mocked) resp.data = { status: 0, data: { status:'success', tid: body.txnId } }
+        await logEko('txn-inquiry', body, resp)
+        return j(resp)
+      }
+
+      // My wallets
+      if (route === '/eko/wallets' && method === 'GET') {
+        const wallets = await db.collection('ekoWallets').find({ userId: user.id }).toArray()
+        return j(clean(wallets))
+      }
+
+      return j({ error: `Eko route ${route} not found` }, 404)
+    }
+
+    // ===== DSC PARTNER ADAPTER =====
+    if (route === '/public/dsc-application' && method === 'POST') {
+      // route reaches here as protected because it's not before-auth. Move handling to public block above.
+    }
+    if (route === '/dsc/forward' && method === 'POST') {
+      // Manually forward DSC application to PentaSign panel/webhook
+      const body = await request.json()
+      const cfg = (await db.collection('settings').findOne({ key:'dsc' }))?.value || {}
+      const app = await db.collection('dscApplications').findOne({ id: body.applicationId })
+      if (!app) return j({ error:'Not found' }, 404)
+      if (cfg.leadTransferWebhook) {
+        try { await fetch(cfg.leadTransferWebhook, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(app) }) } catch {}
+      }
+      await db.collection('dscApplications').updateOne({ id: app.id }, { $set:{ status:'sent_to_pentasign', forwardedAt: new Date() } })
+      return j({ ok: true })
+    }
+
+    // ===== WHATSAPP DUAL-MODE =====
+    if (route === '/whatsapp/send' && method === 'POST') {
+      const body = await request.json()
+      const cfg = (await db.collection('settings').findOne({ key:'whatsapp' }))?.value || {}
+      const modeReq = body.mode || cfg.mode || 'manual'
+      const mobile = String(body.mobile||'').replace(/\D/g,'')
+      const msg = body.message||''
+      const log = { id: uuidv4(), userId: user.id, mobile, message: msg, mode: modeReq, module: body.module||'', refId: body.refId||'', status:'pending', createdAt: new Date() }
+      if (modeReq === 'manual') {
+        const link = `https://wa.me/${mobile.startsWith('91')?mobile:('91'+mobile)}?text=${encodeURIComponent(msg)}`
+        log.status = 'link_generated'; log.link = link
+        await db.collection('waLogs').insertOne(log)
+        return j({ ok:true, mode:'manual', link, log: cleanOne(log) })
+      } else if (modeReq === 'api') {
+        const token = aesDecrypt(cfg.apiToken||'')
+        if (!cfg.apiUrl || !token) { log.status='failed'; log.error='api_not_configured'; await db.collection('waLogs').insertOne(log); return j({ ok:false, error:'WhatsApp API not configured' }, 400) }
+        try {
+          const res = await fetch(cfg.apiUrl, { method:'POST', headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}, body: JSON.stringify({ to: mobile, message: msg, sender: cfg.senderNumber||'', template_id: cfg.templateId||'' }) })
+          const data = await res.text().then(t => { try { return JSON.parse(t) } catch { return { raw:t } } })
+          log.status = res.ok?'sent':'failed'; log.providerResponse = data
+        } catch(e) { log.status='failed'; log.error = String(e?.message||e) }
+        await db.collection('waLogs').insertOne(log)
+        return j({ ok: log.status==='sent', log: cleanOne(log) })
+      }
+      return j({ error:'Invalid mode' }, 400)
     }
 
     // ===== ACCOUNTING LEDGER =====
