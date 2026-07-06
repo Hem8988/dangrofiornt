@@ -19,6 +19,7 @@ const Home = () => {
   const [categories, setCategories] = useState([])
   const [services, setServices] = useState([])
   const [webinars, setWebinars] = useState([])
+  const [loanOffer, setLoanOffer] = useState(null)
   const [app, setApp] = useState({ appName: 'Dhangro', tagline: 'Grow Together, Digitally', logo: LOGO_FALLBACK, poweredBy: 'Lakshya Tax Consultancy Services India Private Limited' })
   const [openMenu, setOpenMenu] = useState(false)
   const [installEvt, setInstallEvt] = useState(null)
@@ -33,8 +34,9 @@ const Home = () => {
       api('/public/categories').catch(()=>[]),
       api('/public/services-all').catch(()=>[]),
       api('/public/webinars').catch(()=>[]),
-      api('/public/app').catch(()=>({}))
-    ]).then(([m,c,s,w,a]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); if (a && a.appName) setApp({ ...app, ...a, logo: a.logo || LOGO_FALLBACK }) })
+      api('/public/app').catch(()=>({})),
+      api('/public/loan-offer').catch(()=>null)
+    ]).then(([m,c,s,w,a,lo]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); if (a && a.appName) setApp({ ...app, ...a, logo: a.logo || LOGO_FALLBACK }); setLoanOffer(lo) })
     const beforeInstall = (e) => { e.preventDefault(); setInstallEvt(e) }
     window.addEventListener('beforeinstallprompt', beforeInstall)
     return () => window.removeEventListener('beforeinstallprompt', beforeInstall)
@@ -116,6 +118,26 @@ const Home = () => {
           </div>
         </div>
       </section>
+
+      {/* Loan Best Offer Banner (dynamic from Super Admin) */}
+      {loanOffer?.enabled && loanOffer?.showOnHomepage && loanOffer?.url && (
+        <section className="container mx-auto px-4 -mt-8 relative z-10">
+          <Card className="border-4 border-orange-400 shadow-2xl bg-gradient-to-r from-yellow-50 via-orange-50 to-emerald-50">
+            <CardContent className="p-5 md:p-6">
+              <div className="grid md:grid-cols-[1fr_auto] gap-4 items-center">
+                <div>
+                  <Badge className="bg-gradient-to-r from-orange-500 to-red-500 text-white"><Sparkles className="w-3 h-3 mr-1"/> BEST OFFER LIVE</Badge>
+                  <h3 className="mt-2 text-2xl md:text-3xl font-black text-slate-900">{loanOffer.title}</h3>
+                  <p className="text-sm md:text-base text-slate-700 mt-1">{loanOffer.description}</p>
+                </div>
+                <Button size="lg" onClick={()=>{ if (loanOffer.openInNewTab) window.open(loanOffer.url,'_blank','noopener'); else window.location.href = loanOffer.url }} className="bg-gradient-to-r from-emerald-500 via-orange-500 to-red-500 hover:brightness-110 text-white font-black text-base md:text-lg py-6 px-6 shadow-lg">
+                  {loanOffer.buttonText || 'Check Your Best Loan Offer'} <ArrowRight className="w-5 h-5 ml-1"/>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      )}
 
       {/* Stats strip */}
       <section className="bg-white border-b">

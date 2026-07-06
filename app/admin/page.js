@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { LogOut, Plus, Pencil, Trash2, Save, Copy, RefreshCw, Sparkles } from 'lucide-react'
+import { LogOut, Plus, Pencil, Trash2, Save, Copy, RefreshCw, Sparkles, Download, KeyRound, Zap, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, getToken, getUser, clearToken } from '@/lib/api'
 import Link from 'next/link'
@@ -133,6 +133,11 @@ function Admin() {
             <TabsList className="w-max">
               <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
               <TabsTrigger value="platform">Platform B2B/B2C</TabsTrigger>
+              <TabsTrigger value="loan-offer">Loan Offer Link</TabsTrigger>
+              <TabsTrigger value="gromo">GroMo/IndiaSales</TabsTrigger>
+              <TabsTrigger value="loan-products">Loan Products</TabsTrigger>
+              <TabsTrigger value="loan-leads">Loan CRM</TabsTrigger>
+              <TabsTrigger value="reports">Reports</TabsTrigger>
               <TabsTrigger value="services">Services</TabsTrigger>
               <TabsTrigger value="categories">Categories</TabsTrigger>
               <TabsTrigger value="menus">Menus</TabsTrigger>
@@ -191,6 +196,17 @@ function Admin() {
           </TabsContent>
 
           <TabsContent value="platform" className="mt-4"><PlatformPanel/></TabsContent>
+          <TabsContent value="loan-offer" className="mt-4"><LoanOfferPanel/></TabsContent>
+          <TabsContent value="gromo" className="mt-4"><GromoPanel/></TabsContent>
+          <TabsContent value="loan-products" className="mt-4"><CrudTable title="Loan Products" endpoint="/loan-products" defaultValues={{active:true,commissionType:'percent',commissionValue:2.25,productType:'loan',b2bVisible:true,b2cVisible:false,roleSplit:{retailer:60,distributor:25,whitelabel:15},provider:'gromo'}}
+            columns={[{key:'name',label:'Name'},{key:'code',label:'Code'},{key:'productType',label:'Type'},{key:'commissionValue',label:'Commission',render:it=><Badge variant="secondary">{it.commissionType==='percent'?`${it.commissionValue}%`:`₹${it.commissionValue}`}</Badge>},{key:'active',label:'Active',render:it=><Badge variant={it.active?'default':'secondary'}>{it.active?'Yes':'No'}</Badge>}]}
+            formFields={[{key:'name',label:'Name'},{key:'code',label:'Code (e.g. PL, CC, HL)'},{key:'productType',label:'Product Type',type:'select',options:[{value:'loan',label:'Loan'},{value:'card',label:'Credit Card'},{value:'account',label:'Account (Demat/Savings)'}]},{key:'commissionType',label:'Commission Type',type:'select',options:[{value:'flat',label:'Flat (INR)'},{value:'percent',label:'Percent (%)'},{value:'slab',label:'Slab (configure JSON)'}]},{key:'commissionValue',label:'Commission Value',type:'number'},{key:'minAmount',label:'Min Amount',type:'number'},{key:'maxAmount',label:'Max Amount',type:'number'},{key:'provider',label:'Provider',type:'select',options:[{value:'gromo',label:'GroMo / IndiaSales'},{value:'other',label:'Other'}]},{key:'active',label:'Active',type:'switch'},{key:'b2bVisible',label:'Visible to B2B partners',type:'switch'},{key:'b2cVisible',label:'Visible to B2C',type:'switch'}]}
+            extraForm={(f,setF)=>(<div className="border rounded p-3 bg-slate-50"><Label className="font-bold">Commission Role Split (%)</Label><div className="grid grid-cols-3 gap-2 mt-2"><div><Label className="text-xs">Retailer/Advisor</Label><Input type="number" value={f.roleSplit?.retailer ?? 0} onChange={e=>setF({...f, roleSplit:{...(f.roleSplit||{}), retailer:Number(e.target.value)}})}/></div><div><Label className="text-xs">Distributor</Label><Input type="number" value={f.roleSplit?.distributor ?? 0} onChange={e=>setF({...f, roleSplit:{...(f.roleSplit||{}), distributor:Number(e.target.value)}})}/></div><div><Label className="text-xs">Whitelabel</Label><Input type="number" value={f.roleSplit?.whitelabel ?? 0} onChange={e=>setF({...f, roleSplit:{...(f.roleSplit||{}), whitelabel:Number(e.target.value)}})}/></div></div><div className="text-[10px] text-muted-foreground mt-2">Total should sum to 100% of the commission for this product.</div></div>)}
+          /></TabsContent>
+          <TabsContent value="loan-leads" className="mt-4"><CrudTable title="Loan Leads (GroMo pipeline)" endpoint="/loan-leads" defaultValues={{status:'new'}}
+            columns={[{key:'createdAt',label:'When',render:it=><span>{new Date(it.createdAt).toLocaleString()}</span>},{key:'firstName',label:'Name',render:it=><span>{it.firstName} {it.lastName}</span>},{key:'phoneNumber',label:'Mobile'},{key:'product',label:'Product'},{key:'status',label:'Status',render:it=><Badge variant={['redirect_generated','offer_available','approved','commission_paid'].includes(it.status)?'default':it.status==='rejected'?'destructive':'secondary'}>{it.status}</Badge>},{key:'gromoLeadId',label:'GroMo Lead'},{key:'redirectUrl',label:'Redirect',render:it=>it.redirectUrl?<a href={it.redirectUrl} target="_blank" rel="noreferrer" className="text-blue-600 underline text-xs">Open</a>:''}]}
+            formFields={[{key:'firstName',label:'First Name'},{key:'lastName',label:'Last Name'},{key:'phoneNumber',label:'Mobile'},{key:'emailId',label:'Email'},{key:'pan',label:'PAN'},{key:'product',label:'Product'},{key:'loanAmount',label:'Loan Amount',type:'number'},{key:'status',label:'Status',type:'select',options:['new','dedupe_pending','dedupe_accept','dedupe_reject','lead_push_pending','redirect_generated','journey_started','pending_on_customer','offer_available','approved','rejected','commission_pending','commission_paid','closed'].map(v=>({value:v,label:v}))},{key:'gromoLeadId',label:'GroMo Lead ID'},{key:'gromoCustomerId',label:'GroMo Customer ID'},{key:'redirectUrl',label:'Redirect URL'}]}/></TabsContent>
+          <TabsContent value="reports" className="mt-4"><ReportsPanel/></TabsContent>
 
           <TabsContent value="insurance-apps" className="mt-4"><CrudTable title="Insurance Advisor Applications" endpoint="/insurance-applications" defaultValues={{status:'submitted'}}
             columns={[{key:'createdAt',label:'When',render:it=><span>{new Date(it.createdAt).toLocaleString()}</span>},{key:'name',label:'Name'},{key:'mobile',label:'Mobile'},{key:'partnerName',label:'Partner'},{key:'status',label:'Status',render:it=><Badge>{it.status}</Badge>},{key:'consentAccepted',label:'Consent',render:it=><Badge variant={it.consentAccepted?'default':'destructive'}>{it.consentAccepted?'Yes':'No'}</Badge>}]}
@@ -513,5 +529,149 @@ function PlatformPanel() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+
+function LoanOfferPanel() {
+  const [o, setO] = useState({ enabled:true, title:'Check Best Loan Offer', buttonText:'Check Your Best Loan Offer', description:'', url:'', openInNewTab:true, showOnHomepage:true, showOnLoanPage:true, showToB2B:true, showToB2C:true, buttonColor:'gradient-emerald-orange', disclaimer:'' })
+  useEffect(()=>{ api('/settings/loanOffer').then(v => v && v.title && setO({ ...o, ...v })).catch(()=>{}) }, [])
+  const save = async () => { try { await api('/settings/loanOffer', { method:'PUT', body: o }); toast.success('Loan Offer saved') } catch(e){ toast.error(e.message) } }
+  return (
+    <Card>
+      <CardHeader className="bg-gradient-to-r from-orange-50 to-yellow-50">
+        <CardTitle className="flex items-center gap-2"><Zap className="w-5 h-5 text-orange-500"/>Personal Loan Offer Link (LOAN_BEST_OFFER_PERSONAL_LINK)</CardTitle>
+        <p className="text-sm text-muted-foreground">This is the master link used by the "Check Best Loan Offer" button. Change anytime — reflects instantly across homepage & /loans page. Never hard-coded.</p>
+      </CardHeader>
+      <CardContent className="space-y-3 pt-4">
+        <div className="grid md:grid-cols-2 gap-3">
+          <div><Label>Offer URL*</Label><Input value={o.url} placeholder="https://gromoref.com/your-personal-link" onChange={e=>setO({...o, url:e.target.value})}/></div>
+          <div><Label>Button Title</Label><Input value={o.buttonText} onChange={e=>setO({...o, buttonText:e.target.value})}/></div>
+          <div><Label>Section Title</Label><Input value={o.title} onChange={e=>setO({...o, title:e.target.value})}/></div>
+          <div><Label>Button Color</Label><Select value={o.buttonColor} onValueChange={v=>setO({...o, buttonColor:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="gradient-emerald-orange">Green → Orange</SelectItem><SelectItem value="gradient-blue-orange">Blue → Orange</SelectItem><SelectItem value="solid-orange">Solid Orange</SelectItem><SelectItem value="solid-emerald">Solid Green</SelectItem></SelectContent></Select></div>
+          <div className="md:col-span-2"><Label>Description</Label><Textarea value={o.description} onChange={e=>setO({...o, description:e.target.value})}/></div>
+          <div className="md:col-span-2"><Label>Disclaimer</Label><Textarea value={o.disclaimer} onChange={e=>setO({...o, disclaimer:e.target.value})}/></div>
+        </div>
+        <div className="grid md:grid-cols-3 gap-3">
+          <div className="flex items-center justify-between p-3 rounded border"><Label>Enabled</Label><Switch checked={!!o.enabled} onCheckedChange={v=>setO({...o, enabled:v})}/></div>
+          <div className="flex items-center justify-between p-3 rounded border"><Label>Open in new tab</Label><Switch checked={!!o.openInNewTab} onCheckedChange={v=>setO({...o, openInNewTab:v})}/></div>
+          <div className="flex items-center justify-between p-3 rounded border"><Label>Show on Homepage</Label><Switch checked={!!o.showOnHomepage} onCheckedChange={v=>setO({...o, showOnHomepage:v})}/></div>
+          <div className="flex items-center justify-between p-3 rounded border"><Label>Show on /loans</Label><Switch checked={!!o.showOnLoanPage} onCheckedChange={v=>setO({...o, showOnLoanPage:v})}/></div>
+          <div className="flex items-center justify-between p-3 rounded border"><Label>Show to B2B</Label><Switch checked={!!o.showToB2B} onCheckedChange={v=>setO({...o, showToB2B:v})}/></div>
+          <div className="flex items-center justify-between p-3 rounded border"><Label>Show to B2C</Label><Switch checked={!!o.showToB2C} onCheckedChange={v=>setO({...o, showToB2C:v})}/></div>
+        </div>
+        <div className="flex gap-2 pt-2">
+          <Button className="bg-gradient-to-r from-emerald-500 to-orange-500 text-white font-bold" onClick={save}><Save className="w-4 h-4 mr-1"/>Save Offer Link</Button>
+          {o.url && <a href={o.url} target="_blank" rel="noreferrer"><Button variant="outline"><ExternalLink className="w-4 h-4 mr-1"/>Preview Link</Button></a>}
+          <Link href="/loans" target="_blank"><Button variant="outline"><ExternalLink className="w-4 h-4 mr-1"/>Open /loans page</Button></Link>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function GromoPanel() {
+  const [g, setG] = useState({ environment:'staging', organisationApiKey:'', encryptionKey:'', baseUrlProduction:'https://api.indiasales.club/api/v1', baseUrlStaging:'https://agency-api-stg.gromo.in/api/v1', transferTokenBaseProduction:'https://api.indiasales.club', transferTokenBaseStaging:'https://agency-api-stg.gromo.in', personalOfferLink:'', webhookSecret:'', defaultReportingTo:'', testMode:true })
+  const [masked, setMasked] = useState({})
+  const [test, setTest] = useState({ phone:'9876543219', pan:'ABCDE1234F' })
+  const [testResult, setTestResult] = useState(null)
+
+  useEffect(()=>{
+    api('/settings/gromo').then(v => {
+      if (!v) return
+      const cp = { ...v }
+      const m = {}
+      for (const f of ['organisationApiKey','encryptionKey','webhookSecret']) {
+        if (v[f] && typeof v[f] === 'object' && v[f].masked) { m[f] = v[f].hint; cp[f] = '' }
+      }
+      setMasked(m); setG(prev => ({ ...prev, ...cp }))
+    }).catch(()=>{})
+  }, [])
+
+  const save = async () => { try { await api('/settings/gromo', { method:'PUT', body: g }); toast.success('GroMo credentials saved (secrets encrypted at rest)'); setG({ ...g, organisationApiKey:'', encryptionKey:'', webhookSecret:'' }) } catch(e){ toast.error(e.message) } }
+
+  const runTest = async (kind) => {
+    setTestResult(null)
+    try {
+      let res
+      if (kind === 'dedupe') res = await api('/gromo/loan-dedupe', { method:'POST', body:{ phoneNumber: test.phone, pan: test.pan } })
+      else if (kind === 'lead-push') res = await api('/gromo/loan-lead-push', { method:'POST', body:{ phoneNumber: test.phone, firstName:'Test', lastName:'User', pan: test.pan, dob:'01-01-1990', emailId:'test@x.com', product:'personal-loan', consentFlag:'Yes', loanAmount:300000 } })
+      else if (kind === 'transfer-token') res = await api('/gromo/transfer-token', { method:'POST', body:{ phoneNumber: test.phone } })
+      setTestResult(res)
+      toast.success(kind + ' completed')
+    } catch(e) { toast.error(e.message); setTestResult({ error: e.message }) }
+  }
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card className="lg:col-span-2 border-2 border-emerald-300">
+        <CardHeader className="bg-emerald-50">
+          <CardTitle className="flex items-center gap-2"><KeyRound className="w-5 h-5 text-emerald-600"/>GroMo / IndiaSales Credential Vault (AES-256-CBC encrypted at rest)</CardTitle>
+          <p className="text-sm text-muted-foreground">All secrets are encrypted with your DHANGRO_MASTER_KEY before storage. Never exposed to frontend. Leave blank to keep existing value.</p>
+        </CardHeader>
+        <CardContent className="grid md:grid-cols-2 gap-3 pt-4">
+          <div><Label>Environment</Label><Select value={g.environment} onValueChange={v=>setG({...g, environment:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="staging">Staging</SelectItem><SelectItem value="production">Production</SelectItem></SelectContent></Select></div>
+          <div className="flex items-center justify-between p-3 rounded border"><Label>Test/Mock Mode</Label><Switch checked={!!g.testMode} onCheckedChange={v=>setG({...g, testMode:v})}/></div>
+          <div><Label>Organisation API Key {masked.organisationApiKey && <Badge variant="secondary" className="text-[10px]">{masked.organisationApiKey}</Badge>}</Label><Input type="password" placeholder={masked.organisationApiKey?'(leave blank to keep existing)':''} value={g.organisationApiKey} onChange={e=>setG({...g, organisationApiKey:e.target.value})}/></div>
+          <div><Label>Encryption Key {masked.encryptionKey && <Badge variant="secondary" className="text-[10px]">{masked.encryptionKey}</Badge>}</Label><Input type="password" placeholder={masked.encryptionKey?'(leave blank to keep existing)':''} value={g.encryptionKey} onChange={e=>setG({...g, encryptionKey:e.target.value})}/></div>
+          <div><Label>Webhook Secret {masked.webhookSecret && <Badge variant="secondary" className="text-[10px]">{masked.webhookSecret}</Badge>}</Label><Input type="password" placeholder={masked.webhookSecret?'(leave blank to keep existing)':''} value={g.webhookSecret} onChange={e=>setG({...g, webhookSecret:e.target.value})}/></div>
+          <div><Label>Default Reporting-To (userId)</Label><Input value={g.defaultReportingTo} onChange={e=>setG({...g, defaultReportingTo:e.target.value})}/></div>
+          <div className="md:col-span-2"><Label>Base URL (Production)</Label><Input value={g.baseUrlProduction} onChange={e=>setG({...g, baseUrlProduction:e.target.value})}/></div>
+          <div className="md:col-span-2"><Label>Base URL (Staging)</Label><Input value={g.baseUrlStaging} onChange={e=>setG({...g, baseUrlStaging:e.target.value})}/></div>
+          <div><Label>Transfer-Token Base (Production)</Label><Input value={g.transferTokenBaseProduction} onChange={e=>setG({...g, transferTokenBaseProduction:e.target.value})}/></div>
+          <div><Label>Transfer-Token Base (Staging)</Label><Input value={g.transferTokenBaseStaging} onChange={e=>setG({...g, transferTokenBaseStaging:e.target.value})}/></div>
+          <div className="md:col-span-2 flex justify-end"><Button className="bg-gradient-to-r from-emerald-500 to-blue-500 text-white font-bold" onClick={save}><Save className="w-4 h-4 mr-1"/>Save GroMo Settings</Button></div>
+        </CardContent>
+      </Card>
+      <Card className="lg:col-span-2">
+        <CardHeader><CardTitle>Test API Adapters (Dedupe / Lead-Push / Transfer Token)</CardTitle><p className="text-sm text-muted-foreground">When credentials are empty or Test Mode is ON, mocked responses are returned. Turn Test Mode OFF and set the API Key to hit the real GroMo endpoint.</p></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid md:grid-cols-2 gap-3">
+            <div><Label>Phone (10 digits)</Label><Input value={test.phone} onChange={e=>setTest({...test, phone:e.target.value})}/></div>
+            <div><Label>PAN</Label><Input value={test.pan} onChange={e=>setTest({...test, pan:e.target.value.toUpperCase()})}/></div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={()=>runTest('dedupe')} className="bg-blue-600 text-white">Run Dedupe</Button>
+            <Button onClick={()=>runTest('lead-push')} className="bg-emerald-600 text-white">Run Lead Push</Button>
+            <Button onClick={()=>runTest('transfer-token')} variant="outline">Get Transfer Token</Button>
+          </div>
+          {testResult && <pre className="bg-slate-900 text-emerald-300 p-3 rounded text-xs overflow-auto max-h-96">{JSON.stringify(testResult, null, 2)}</pre>}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function ReportsPanel() {
+  const kinds = [
+    { key:'leads', label:'All Leads (CRM)' },
+    { key:'loan-leads', label:'Loan Leads (GroMo pipeline)' },
+    { key:'insurance-apps', label:'Insurance Advisor Applications' },
+    { key:'users', label:'Users (B2B + B2C)' },
+    { key:'webinar-registrations', label:'Webinar Registrations' },
+    { key:'gromo-logs', label:'GroMo API Call Logs' }
+  ]
+  const download = (kind) => {
+    const url = '/api/reports/export/' + kind
+    const token = getToken()
+    fetch(url, { headers: token?{ Authorization:'Bearer '+token }:{} })
+      .then(r => r.blob())
+      .then(b => {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = kind+'.csv'; a.click()
+      })
+      .catch(e => toast.error(e.message))
+  }
+  return (
+    <Card>
+      <CardHeader><CardTitle>Reports & Hisab (CSV Export)</CardTitle><p className="text-sm text-muted-foreground">Download any report as CSV — open in Excel / Google Sheets.</p></CardHeader>
+      <CardContent><div className="grid md:grid-cols-2 gap-3">
+        {kinds.map(k => (
+          <div key={k.key} className="flex items-center justify-between p-4 rounded-lg border hover:border-blue-500 transition">
+            <div><div className="font-bold">{k.label}</div><div className="text-xs text-muted-foreground">/api/reports/export/{k.key}</div></div>
+            <Button onClick={()=>download(k.key)} className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white"><Download className="w-4 h-4 mr-1"/>CSV</Button>
+          </div>
+        ))}
+      </div></CardContent>
+    </Card>
   )
 }

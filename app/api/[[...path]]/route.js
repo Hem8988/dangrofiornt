@@ -33,6 +33,44 @@ function verifyPassword(password, stored) {
   return hh === h
 }
 
+// ===== AES-256-CBC Encryption (backend only) =====
+function getMasterKey() {
+  const k = process.env.DHANGRO_MASTER_KEY || ''
+  // ensure 64 hex chars = 32 bytes
+  return Buffer.from((k + '0'.repeat(64)).slice(0, 64), 'hex')
+}
+function aesEncrypt(plaintext) {
+  if (plaintext === undefined || plaintext === null || plaintext === '') return ''
+  const iv = crypto.randomBytes(16)
+  const cipher = crypto.createCipheriv('aes-256-cbc', getMasterKey(), iv)
+  const enc = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()])
+  return `enc:${iv.toString('base64')}:${enc.toString('base64')}`
+}
+function aesDecrypt(payload) {
+  try {
+    if (!payload || typeof payload !== 'string' || !payload.startsWith('enc:')) return payload
+    const [, ivB64, ctB64] = payload.split(':')
+    const iv = Buffer.from(ivB64, 'base64')
+    const decipher = crypto.createDecipheriv('aes-256-cbc', getMasterKey(), iv)
+    const dec = Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64')), decipher.final()])
+    return dec.toString('utf8')
+  } catch { return '' }
+}
+// GroMo per-field encryption with returned IV (spec requires IV in payload)
+function aesEncryptWithIv(plaintext) {
+  const iv = crypto.randomBytes(16)
+  const cipher = crypto.createCipheriv('aes-256-cbc', getMasterKey(), iv)
+  const enc = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()])
+  return { data: enc.toString('base64'), iv: iv.toString('base64') }
+}
+function maskSecret(val, keep = 4) {
+  if (!val) return ''
+  const v = String(val)
+  if (v.startsWith('enc:')) return '••••••••••••' // encrypted at rest, never re-shown
+  if (v.length <= keep) return '•'.repeat(v.length)
+  return '•'.repeat(Math.max(4, v.length - keep)) + v.slice(-keep)
+}
+
 async function ensureSeed(db) {
   const users = db.collection('users')
   const existing = await users.findOne({ email: 'admin@dhangro.com' })
@@ -318,6 +356,73 @@ async function ensureSeed(db) {
     await db.collection('settings').updateOne({ key:'b2b2cVersion' }, { $set:{ key:'b2b2cVersion', value: 3, updatedAt:new Date() } }, { upsert:true })
   }
 
+  // ===== Step 3: GroMo/IndiaSales + Loan Offer + Loan Products (idempotent v4) =====
+  const s3 = await db.collection('settings').findOne({ key: 'step3Version' })
+  if (!s3 || s3.value !== 1) {
+    // GroMo credential vault (all sensitive fields encrypted at rest)
+    const gromo = {
+      environment: 'staging', // 'production' | 'staging'
+      organisationApiKey: '', // aesEncrypt on save
+      encryptionKey: '',       // aesEncrypt on save (this is GroMo's key, not ours)
+      baseUrlProduction: 'https://api.indiasales.club/api/v1',
+      baseUrlStaging: 'https://agency-api-stg.gromo.in/api/v1',
+      transferTokenBaseProduction: 'https://api.indiasales.club',
+      transferTokenBaseStaging: 'https://agency-api-stg.gromo.in',
+      personalOfferLink: '',
+      webhookSecret: '',
+      defaultReportingTo: '',
+      testMode: true
+    }
+    await db.collection('settings').updateOne({ key:'gromo' }, { $set:{ key:'gromo', value: gromo, updatedAt:new Date() } }, { upsert:true })
+
+    // Loan offer public config
+    const loanOffer = {
+      enabled: true,
+      title: 'Check Best Loan Offer',
+      buttonText: 'Check Your Best Loan Offer',
+      description: 'Fill your details in 60 seconds & get eligible personal loan offers from 25+ banks & NBFCs.',
+      url: 'https://gromoref.com/dhangro', // Super Admin will replace
+      openInNewTab: true,
+      showOnHomepage: true,
+      showOnLoanPage: true,
+      showToB2B: true,
+      showToB2C: true,
+      buttonColor: 'gradient-emerald-orange',
+      disclaimer: 'Loan approval, sanction, disbursal & terms are decided by the respective lender. Dhangro is a technology partner facilitating lead capture and offer discovery.'
+    }
+    await db.collection('settings').updateOne({ key:'loanOffer' }, { $set:{ key:'loanOffer', value: loanOffer, updatedAt:new Date() } }, { upsert:true })
+
+    // Loan products with commission structure
+    if (await db.collection('loanProducts').countDocuments() === 0) {
+      const products = [
+        { name:'Personal Loan', code:'PL', productType:'loan', commissionType:'percent', commissionValue:2.25, minAmount:10000, maxAmount:2500000, active:true },
+        { name:'Credit Card', code:'CC', productType:'card', commissionType:'flat', commissionValue:2000, active:true },
+        { name:'Business Loan', code:'BL', productType:'loan', commissionType:'percent', commissionValue:2.0, minAmount:50000, maxAmount:5000000, active:true },
+        { name:'Home Loan', code:'HL', productType:'loan', commissionType:'percent', commissionValue:0.5, minAmount:500000, maxAmount:100000000, active:true },
+        { name:'Loan Against Property', code:'LAP', productType:'loan', commissionType:'percent', commissionValue:1.0, active:true },
+        { name:'Vehicle Loan', code:'VL', productType:'loan', commissionType:'percent', commissionValue:1.0, active:true },
+        { name:'Gold Loan', code:'GL', productType:'loan', commissionType:'percent', commissionValue:0.75, active:true },
+        { name:'Demat Account', code:'DEMAT', productType:'account', commissionType:'flat', commissionValue:400, active:true },
+        { name:'Savings Account', code:'SA', productType:'account', commissionType:'flat', commissionValue:200, active:true }
+      ]
+      await db.collection('loanProducts').insertMany(products.map(p => ({
+        id: uuidv4(), ...p,
+        commissionSlabs: [], // for slab-based products
+        roleSplit: { retailer: 60, distributor: 25, whitelabel: 15 }, // percent split of commission
+        b2cVisible: false,
+        b2bVisible: true,
+        provider: 'gromo',
+        createdAt: new Date()
+      })))
+    }
+    await db.collection('loanProducts').createIndex({ code: 1 }).catch(()=>{})
+    await db.collection('loanLeads').createIndex({ createdAt: -1 }).catch(()=>{})
+    await db.collection('gromoLogs').createIndex({ createdAt: -1 }).catch(()=>{})
+
+    await db.collection('settings').updateOne({ key:'step3Version' }, { $set:{ key:'step3Version', value: 1, updatedAt:new Date() } }, { upsert:true })
+  }
+
+
 
 
 }
@@ -562,6 +667,17 @@ async function handleRoute(request, { params }) {
       const v = plat?.value || {}
       return j({ b2bRegistrationEnabled: v.b2bRegistrationEnabled !== false, b2cRegistrationEnabled: v.b2cRegistrationEnabled !== false, b2bRegistrationFee: v.b2bRegistrationFee || {}, allowB2BSelfSignup: v.allowB2BSelfSignup !== false, allowB2CSelfSignup: v.allowB2CSelfSignup !== false })
     }
+    if (route === '/public/loan-offer' && method === 'GET') {
+      const s = await db.collection('settings').findOne({ key: 'loanOffer' })
+      const v = s?.value || {}
+      // Do not expose disclaimer editing but do include for display
+      return j({ enabled: v.enabled !== false, title: v.title, buttonText: v.buttonText, description: v.description, url: v.url, openInNewTab: v.openInNewTab !== false, showOnHomepage: !!v.showOnHomepage, showOnLoanPage: v.showOnLoanPage !== false, showToB2B: v.showToB2B !== false, showToB2C: v.showToB2C !== false, buttonColor: v.buttonColor || 'gradient-emerald-orange', disclaimer: v.disclaimer || '' })
+    }
+    if (route === '/public/loan-products' && method === 'GET') {
+      const list = await db.collection('loanProducts').find({ active: true }).sort({ createdAt: 1 }).toArray()
+      // Do not expose commission publicly
+      return j(list.map(p => ({ id:p.id, name:p.name, code:p.code, productType:p.productType, minAmount:p.minAmount||0, maxAmount:p.maxAmount||0, b2cVisible:!!p.b2cVisible, b2bVisible: p.b2bVisible !== false })))
+    }
 
     // ===== FACEBOOK WEBHOOK =====
     if (route === '/webhook/facebook' && method === 'GET') {
@@ -626,7 +742,10 @@ async function handleRoute(request, { params }) {
       '/activity-logs': 'activityLogs',
       '/files': 'files',
       '/facebook-logs': 'facebookLeadLogs',
-      '/insurance-applications': 'insuranceApplications'
+      '/insurance-applications': 'insuranceApplications',
+      '/loan-products': 'loanProducts',
+      '/loan-leads': 'loanLeads',
+      '/gromo-logs': 'gromoLogs'
     }
     // /:key list & create
     for (const [rt, col] of Object.entries(collectionRoutes)) {
@@ -679,37 +798,231 @@ async function handleRoute(request, { params }) {
     }
 
     // ===== SETTINGS (by key) =====
+    const SECRET_FIELDS = { gromo: ['organisationApiKey','encryptionKey','webhookSecret'], facebook:['appSecret','accessToken','webhookSecret'], whatsapp:['apiKey'], sms:['apiKey'], smtp:['password'], platform:['paymentGateway.keySecret'] }
+    const maskSettingsValue = (key, value) => {
+      if (!value) return value
+      const out = JSON.parse(JSON.stringify(value))
+      const fields = SECRET_FIELDS[key] || []
+      for (const f of fields) {
+        const parts = f.split('.')
+        let cur = out
+        for (let i = 0; i < parts.length - 1; i++) { if (!cur[parts[i]]) break; cur = cur[parts[i]] }
+        const last = parts[parts.length-1]
+        if (cur && cur[last]) {
+          const val = cur[last]
+          if (typeof val === 'string' && val.startsWith('enc:')) cur[last] = { masked: true, hint: '••••••••••••' }
+          else if (typeof val === 'string' && val.length > 4) cur[last] = { masked: true, hint: '••••••••' + val.slice(-4) }
+        }
+      }
+      return out
+    }
     if (route === '/settings' && method === 'GET') {
       const all = await db.collection('settings').find({}).toArray()
       const out = {}
-      for (const s of all) out[s.key] = s.value
+      for (const s of all) out[s.key] = maskSettingsValue(s.key, s.value)
       return j(out)
     }
     if (route.startsWith('/settings/') && method === 'GET') {
       const key = route.slice('/settings/'.length)
       const s = await db.collection('settings').findOne({ key })
-      return j(s?.value || {})
+      return j(maskSettingsValue(key, s?.value || {}))
     }
     if (route.startsWith('/settings/') && (method === 'PUT' || method === 'POST')) {
       const key = route.slice('/settings/'.length)
       const body = await request.json()
+      // Encrypt secret fields at rest; keep existing value if new value is empty or a masked hint
+      const existing = (await db.collection('settings').findOne({ key }))?.value || {}
+      const fields = SECRET_FIELDS[key] || []
+      for (const f of fields) {
+        const parts = f.split('.')
+        let curNew = body, curOld = existing
+        for (let i = 0; i < parts.length - 1; i++) { if (!curNew[parts[i]]) curNew[parts[i]] = {}; curNew = curNew[parts[i]]; curOld = curOld?.[parts[i]] || {} }
+        const last = parts[parts.length-1]
+        const nv = curNew[last]
+        if (nv === undefined || nv === null || nv === '') { curNew[last] = curOld?.[last] || '' }
+        else if (typeof nv === 'object' && nv?.masked) { curNew[last] = curOld?.[last] || '' } // untouched
+        else if (typeof nv === 'string' && !nv.startsWith('enc:')) { curNew[last] = aesEncrypt(nv) }
+      }
       await db.collection('settings').updateOne({ key }, { $set: { key, value: body, updatedAt: new Date() } }, { upsert: true })
       await audit(db, user, `update_settings_${key}`)
-      return j({ ok: true, key, value: body })
+      return j({ ok: true, key })
     }
 
     // ===== STATS (admin dashboard) =====
     if (route === '/stats' && method === 'GET') {
-      const [services, leads, webinars, regs, users, fbLogs] = await Promise.all([
+      const [services, leads, webinars, regs, users, fbLogs, loanLeads, loanProducts, insApps] = await Promise.all([
         db.collection('services').countDocuments(),
         db.collection('leads').countDocuments(),
         db.collection('webinars').countDocuments(),
         db.collection('webinarRegistrations').countDocuments(),
         db.collection('users').countDocuments(),
-        db.collection('facebookLeadLogs').countDocuments()
+        db.collection('facebookLeadLogs').countDocuments(),
+        db.collection('loanLeads').countDocuments(),
+        db.collection('loanProducts').countDocuments(),
+        db.collection('insuranceApplications').countDocuments()
       ])
       const recentLeads = await db.collection('leads').find({}).sort({ createdAt: -1 }).limit(5).toArray()
-      return j({ services, leads, webinars, registrations: regs, users, fbLogs, recentLeads: clean(recentLeads) })
+      return j({ services, leads, webinars, registrations: regs, users, fbLogs, loanLeads, loanProducts, insApps, recentLeads: clean(recentLeads) })
+    }
+
+    // ===== GroMo / IndiaSales Adapter =====
+    if (route.startsWith('/gromo/')) {
+      // Only super_admin, staff or B2B users can trigger loan APIs
+      const allowedRoles = ['super_admin','staff','whitelabel_admin','distributor','retailer']
+      if (!allowedRoles.includes(user.role)) return j({ error: 'Only B2B partners or Admin can access loan APIs' }, 403)
+      const settings = (await db.collection('settings').findOne({ key: 'gromo' }))?.value || {}
+      const base = (settings.environment === 'production') ? (settings.baseUrlProduction || 'https://api.indiasales.club/api/v1') : (settings.baseUrlStaging || 'https://agency-api-stg.gromo.in/api/v1')
+      const authBase = (settings.environment === 'production') ? (settings.transferTokenBaseProduction || 'https://api.indiasales.club') : (settings.transferTokenBaseStaging || 'https://agency-api-stg.gromo.in')
+      const apiKey = aesDecrypt(settings.organisationApiKey || '')
+      const hasCreds = !!apiKey
+      const testMode = !hasCreds || settings.testMode
+
+      async function gromoCall(url, payload) {
+        const started = Date.now()
+        try {
+          if (testMode) {
+            // MOCKED response - useful before real credentials are added
+            return { mocked: true, url, payload, latency_ms: Date.now()-started }
+          }
+          const res = await fetch(url, { method:'POST', headers:{ 'x-api-key': apiKey, 'Content-Type':'application/json' }, body: JSON.stringify(payload) })
+          const text = await res.text()
+          let data
+          try { data = JSON.parse(text) } catch { data = { raw: text } }
+          return { status: res.status, ok: res.ok, data, latency_ms: Date.now()-started }
+        } catch (err) {
+          return { ok:false, error: String(err?.message||err), latency_ms: Date.now()-started }
+        }
+      }
+
+      async function logGromo(action, request_body, response_body, meta={}) {
+        await db.collection('gromoLogs').insertOne({ id: uuidv4(), userId: user.id, userEmail: user.email, action, environment: settings.environment, request: request_body, response: response_body, ...meta, createdAt: new Date() })
+      }
+
+      // A. Generate Transfer Token
+      if (route === '/gromo/transfer-token' && method === 'POST') {
+        const body = await request.json()
+        const enc = aesEncryptWithIv(String(body.phoneNumber || ''))
+        const payload = { phoneNumber: enc.data, iv: enc.iv }
+        const url = `${authBase}/api/v1/agency/auth/transfer-token`
+        const resp = await gromoCall(url, payload)
+        await logGromo('transfer-token', { phoneNumber: '***' }, resp)
+        return j(resp)
+      }
+
+      // B. Create User
+      if (route === '/gromo/create-user' && method === 'POST') {
+        const body = await request.json()
+        const encPhone = aesEncryptWithIv(String(body.phoneNumber||''))
+        const reportTo = body.reportingTo || settings.defaultReportingTo || ''
+        const encReport = reportTo ? aesEncryptWithIv(String(reportTo)) : null
+        const payload = { phoneNumber: encPhone.data, iv: encPhone.iv, firstName: body.firstName, lastName: body.lastName, emailId: body.emailId, ...(encReport ? { reportingTo: encReport.data, reportingIv: encReport.iv } : {}) }
+        const url = `${base}/agency/user/create/enterprise`
+        const resp = await gromoCall(url, payload)
+        await logGromo('create-user', { ...payload, phoneNumber:'***' }, resp)
+        return j(resp)
+      }
+
+      // C. Create User + Generate Transfer Token
+      if (route === '/gromo/create-and-login' && method === 'POST') {
+        const body = await request.json()
+        const encPhone = aesEncryptWithIv(String(body.phoneNumber||''))
+        const payload = { phoneNumber: encPhone.data, iv: encPhone.iv, firstName: body.firstName, lastName: body.lastName, emailId: body.emailId }
+        const url = `${base}/agency/user/createAndLogin`
+        const resp = await gromoCall(url, payload)
+        await logGromo('create-and-login', { ...payload, phoneNumber:'***' }, resp)
+        return j(resp)
+      }
+
+      // D. Loan Dedupe
+      if (route === '/gromo/loan-dedupe' && method === 'POST') {
+        const body = await request.json()
+        const phone = String(body.phoneNumber||'').replace(/\D/g,'').slice(-10)
+        if (phone.length !== 10) return j({ error: 'Phone must be 10 digits' }, 400)
+        if (body.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(String(body.pan).toUpperCase())) return j({ error: 'Invalid PAN format' }, 400)
+        const url = `${base}/enterprise/loan/dedupe`
+        const payload = { phoneNumber: phone, ...(body.pan ? { pan: String(body.pan).toUpperCase() } : {}) }
+        let resp = await gromoCall(url, payload)
+        if (resp.mocked) {
+          // Deterministic mock: last digit 0/1 => REJECT, 2 => same-enterprise duplicate, else ACCEPT
+          const last = phone.slice(-1)
+          const mockData = last === '0' || last === '1'
+            ? { success: true, data: { decision:'REJECT', reason:'Duplicate with another partner' } }
+            : last === '2'
+              ? { success: true, data: { decision:'ACCEPT', duplicate:'same_enterprise', resumeAllowed:true } }
+              : { success: true, data: { decision:'ACCEPT', duplicate:'none' } }
+          resp = { ...resp, ok:true, status:200, data: mockData }
+        }
+        await logGromo('loan-dedupe', payload, resp)
+        return j(resp)
+      }
+
+      // E. Loan Lead Push
+      if (route === '/gromo/loan-lead-push' && method === 'POST') {
+        const body = await request.json()
+        const required = ['phoneNumber','firstName','lastName','pan','dob','emailId','product']
+        for (const f of required) if (!body[f]) return j({ error: `${f} is required` }, 400)
+        if (!body.consentFlag || String(body.consentFlag).toLowerCase() !== 'yes') return j({ error: 'consentFlag must be Yes' }, 400)
+        const consentTs = body.consentTimestamp ? new Date(body.consentTimestamp) : new Date()
+        if (Date.now() - consentTs.getTime() > 24*60*60*1000) return j({ error: 'consentTimestamp must be within last 24 hours' }, 400)
+        // dob format: DD-MM-YYYY
+        if (!/^\d{2}-\d{2}-\d{4}$/.test(String(body.dob))) return j({ error: 'dob must be DD-MM-YYYY' }, 400)
+
+        const url = `${base}/enterprise/loan/lead-push`
+        const payload = { ...body, consentTimestamp: consentTs.toISOString() }
+        let resp = await gromoCall(url, payload)
+        if (resp.mocked) {
+          resp = { ...resp, ok:true, status:200, data: { success: true, data: { success:true, leadId: 'MOCK-'+uuidv4().slice(0,8), customerId:'CUST-'+uuidv4().slice(0,6), redirectUrl: `https://gromoref.com/apply/${uuidv4().slice(0,10)}?utm=dhangro`, message:'Mocked lead accepted', missingFields:[] } } }
+        }
+        const inner = resp?.data?.data || resp?.data || {}
+        const success = !!(resp.ok && (resp.data?.success !== false) && (inner.success !== false))
+        // Create/Update loanLead record
+        const lead = {
+          id: uuidv4(),
+          userId: user.id,
+          ownerRole: user.role,
+          firstName: body.firstName, lastName: body.lastName,
+          phoneNumber: body.phoneNumber, emailId: body.emailId, pan: String(body.pan).toUpperCase(),
+          product: body.product, loanAmount: body.loanAmount || 0,
+          status: success ? 'redirect_generated' : 'rejected',
+          gromoLeadId: inner.leadId || '',
+          gromoCustomerId: inner.customerId || '',
+          redirectUrl: inner.redirectUrl || '',
+          missingFields: inner.missingFields || [],
+          consentTimestamp: consentTs,
+          request: payload,
+          response: resp,
+          createdAt: new Date()
+        }
+        await db.collection('loanLeads').insertOne(lead)
+        await logGromo('loan-lead-push', { ...payload, pan: maskSecret(payload.pan, 4) }, resp, { loanLeadId: lead.id, success })
+        return j({ ok: success, loanLead: cleanOne(lead), gromo: resp })
+      }
+
+      return j({ error: `GroMo route ${route} not found` }, 404)
+    }
+
+    // ===== REPORTS / CSV EXPORT =====
+    if (route.startsWith('/reports/export/') && method === 'GET') {
+      const type = route.slice('/reports/export/'.length)
+      const map = { 'leads':'leads','loan-leads':'loanLeads','insurance-apps':'insuranceApplications','users':'users','webinar-registrations':'webinarRegistrations','gromo-logs':'gromoLogs' }
+      const col = map[type]
+      if (!col) return j({ error: 'Unknown report type' }, 400)
+      const rows = await db.collection(col).find({}).sort({ createdAt: -1 }).limit(5000).toArray()
+      if (rows.length === 0) return new NextResponse('', { status: 200, headers: { 'Content-Type':'text/csv', 'Content-Disposition': `attachment; filename="${type}.csv"` } })
+      const flatten = (o, prefix='') => Object.entries(o).reduce((acc,[k,v]) => {
+        if (k === '_id' || k === 'password') return acc
+        const key = prefix ? `${prefix}.${k}` : k
+        if (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)) Object.assign(acc, flatten(v, key))
+        else acc[key] = v instanceof Date ? v.toISOString() : Array.isArray(v) ? JSON.stringify(v) : (v==null?'':String(v).replace(/\n/g,' '))
+        return acc
+      }, {})
+      const flat = rows.map(r => flatten(r))
+      const keys = Array.from(new Set(flat.flatMap(f => Object.keys(f))))
+      const csv = [keys.join(','), ...flat.map(r => keys.map(k => {
+        const val = r[k] ?? ''
+        return `"${String(val).replace(/"/g,'""')}"`
+      }).join(','))].join('\n')
+      return new NextResponse(csv, { status: 200, headers: { 'Content-Type':'text/csv', 'Content-Disposition': `attachment; filename="${type}.csv"` } })
     }
 
     return j({ error: `Route ${route} not found` }, 404)
