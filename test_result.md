@@ -239,6 +239,93 @@ backend:
         - working: true
           agent: "testing"
           comment: "✅ All 4 academy items tests passed: GET /api/academy-items returns 6 seeded items, POST creates new item with id, PUT updates title successfully, DELETE removes item, GET /api/public/academy-items returns 6 active items with correct fields (id, title, slug, description, contentType, category, level, duration, videoUrl, thumbnailUrl, resourceUrl, instructor, price, isFree, tags, order)."
+        - working: true
+          agent: "testing"
+          comment: "✅ v2 Reseed verified: GET /api/public/academy-items returns exactly 7 portal training items (Portal Walkthrough, Create Whitelabel, Onboard Distributor, Onboard Retailer, Managing Services, Leads/Webinar/FB Integration, Accounting/Tally). Old items like 'Advisor Onboarding' and 'GST Filing' correctly removed."
+
+  - task: "Software Items v2 Reseed"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ v2 Reseed verified: GET /api/public/software-items returns exactly 4 items (Ledgra – Billing Software, Project Report / DPR Software, Balance Sheet Software, CMA Software). Old items like 'Dhangro Billing Software' and 'Dhangro Tally Utility' correctly removed."
+
+  - task: "Partner Plans (Public + Admin CRUD)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ All partner plans tests passed: Public GET /api/public/partner-plans returns 3 active plans (retailer ₹999, distributor ₹4999 with popular:true, whitelabel ₹24999). All required fields present (id, tier, name, tagline, investment, currency, period, color, icon, popular, features, benefits). Admin CRUD: POST creates test plan, PUT updates investment, DELETE removes plan. Auth check: 401 without token."
+
+  - task: "Testimonials (Public + Admin CRUD)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ All testimonials tests passed: Public GET /api/public/testimonials returns 6 seeded active testimonials with all required fields (id, name, role, city, rating, quote, avatarUrl, order). Admin CRUD: POST creates testimonial, PUT updates rating from 5 to 4, DELETE removes testimonial successfully."
+
+  - task: "Partner Registration (Public)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ All partner registration tests passed: POST /api/public/partner-register with {name, mobile, email, city, tier:'retailer'} returns {ok:true, registrationId, amount:999, planName, paymentInstructions}. Amount correctly comes from retailer plan (₹999). New record created in /api/partner-registrations (verified via admin GET). Lead also created in /api/leads with source='partner-registration'. Validation: Missing name/mobile correctly returns 400. Minor fix applied: Changed corsHeaders() to j() helper."
+
+  - task: "Contact Settings (Public + Admin)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ All contact settings tests passed: Public GET /api/public/contact returns object with mapLat, mapLng, phone, email, city, etc. Admin GET /api/settings/contact returns settings row with value object. Admin PUT /api/settings/contact updates values (tested with mapLat:28.6139, mapLng:77.2090, phone:'+91 11111 22222', city:'Delhi'). Public GET reflects updated values immediately."
+
+  - task: "Upcoming Webinar Settings (Public + Admin)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ All upcoming webinar settings tests passed: Public GET /api/public/upcoming-webinar returns complete object with all required fields (enabled, title, subtitle, dateTime, duration, language, speaker, meetLink, meetPlatform, seats, seatsFilled, benefits). Admin PUT /api/settings/upcomingWebinar updates values (tested with meetLink:'https://meet.google.com/test-abc-def', seatsFilled:75). Public GET reflects updated values immediately."
+
+  - task: "Regression Tests (Existing Endpoints)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ All regression tests passed: GET /api/public/services-all, /api/public/categories, /api/public/menus, /api/public/loan-offer all working correctly. No breaking changes detected."
 
 frontend:
   - task: "Colorful public website with dynamic menus/categories/services/webinars + Lead dialog"
@@ -304,7 +391,7 @@ frontend:
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 2
+  test_sequence: 3
   run_ui: false
 
 test_plan:
@@ -322,3 +409,7 @@ agent_communication:
       message: "New feature added: Software Uploads (softwareItems) and Academy Content (academyItems). Backend has generic CRUD via /api/software-items and /api/academy-items (admin auth). Public endpoints /api/public/software-items and /api/public/academy-items return only active items sorted by order/createdAt. Auto-seed inserts 5 software (Billing/Tally/Taxation/POS/CRM) and 6 academy items (video/course/pdf) on first run. Admin UI: LEFT sidebar with grouped navigation + RIGHT utility strip (Alerts, Home, Handoff, Refresh, Audit, Academy, Software, Logout). Two new tabs Software Uploads and Academy Content with full CRUD dialogs. Public homepage now renders Software section with cards + download buttons, and enhanced Academy section with video player dialog. Please verify GET/POST/PUT/DELETE for /software-items and /academy-items with admin auth, and public GET for both."
     - agent: "testing"
       message: "✅ Backend testing complete! All 16 tests passed for Software Items and Academy Items. Software Items CRUD: Auth check (401 without token), GET returns 5 seeded items, POST/PUT/DELETE working correctly. Academy Items CRUD: GET returns 6 seeded items, POST/PUT/DELETE working correctly. Public endpoints: Both /api/public/software-items and /api/public/academy-items return only active items with correct field filtering. Active filtering test confirms inactive items are properly excluded. Regression tests: All existing endpoints (/api/public/services-all, /api/public/categories, /api/public/loan-offer) continue to work correctly. No critical issues found. Backend is production-ready."
+    - agent: "main"
+      message: "New features added: Software Items v2 reseed (4 Dhangro products), Academy Items v2 reseed (7 portal training videos), Partner Plans (retailer/distributor/whitelabel), Testimonials (6 seeded), Partner Registration public endpoint, Contact Settings (public + admin), Upcoming Webinar Settings (public + admin). All with full CRUD where applicable. Please test all new endpoints comprehensively."
+    - agent: "testing"
+      message: "✅ Backend testing complete! All 26 tests passed. Software Items v2: Exactly 4 items (Ledgra, DPR, Balance Sheet, CMA) - old items removed. Academy Items v2: Exactly 7 portal training items - old items removed. Partner Plans: Public GET returns 3 plans with correct structure, Admin CRUD working (POST/PUT/DELETE), Auth check passes. Testimonials: Public GET returns 6 testimonials, Admin CRUD working. Partner Registration: POST creates registration + lead, validation working (400 for missing fields). Contact Settings: Public GET, Admin GET/PUT all working, updates reflect immediately. Upcoming Webinar Settings: Public GET, Admin PUT working, updates reflect immediately. Regression: All existing endpoints working. Minor fix applied: Changed corsHeaders() to j() helper in partner-register validation. No critical issues found. Backend is production-ready."

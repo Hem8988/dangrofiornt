@@ -215,31 +215,100 @@ async function ensureSeed(db) {
   await db.collection('auditLogs').createIndex({ createdAt: -1 }).catch(()=>{})
   await db.collection('sessions').createIndex({ token: 1 }).catch(()=>{})
 
-  // ===== Seed Software Items (custom software downloads) =====
+  // ===== Seed Software Items (v2 - Dhangro's own products only) =====
   const swCol = db.collection('softwareItems')
-  if (await swCol.countDocuments() === 0) {
+  const swSeedVer = await setCol.findOne({ key: '__softwareSeedVer' })
+  if (!swSeedVer || swSeedVer.value !== 'v2') {
+    // Drop old seeded rows (only ones matching old default slugs). Keep any user-uploaded ones.
+    const oldSlugs = ['billing-software','tally-utility','taxation-suite','retail-pos','crm-software']
+    await swCol.deleteMany({ slug: { $in: oldSlugs } })
     const now = new Date()
     await swCol.insertMany([
-      { id: uuidv4(), name: 'Dhangro Billing Software', slug: 'billing-software', description: 'GST-ready billing software with invoicing, inventory, and reporting. Perfect for retailers.', category: 'billing', version: '2.1.0', size: '42 MB', platform: 'Windows / Web', iconUrl: '🧮', coverUrl: '', downloadUrl: '', price: 4999, isFree: false, active: true, order: 1, features: ['GST Invoicing','Inventory Management','Barcode Support','Multi-user Access','Cloud Backup'], createdAt: now },
-      { id: uuidv4(), name: 'Dhangro Tally Utility', slug: 'tally-utility', description: 'Import/export utility for Tally with XML converter. Simplifies bulk accounting entries.', category: 'accounting', version: '1.4.2', size: '18 MB', platform: 'Windows', iconUrl: '📊', coverUrl: '', downloadUrl: '', price: 0, isFree: true, active: true, order: 2, features: ['Tally XML Export','Bulk Voucher Import','GST Ledger Mapping','Voucher Validation'], createdAt: now },
-      { id: uuidv4(), name: 'Dhangro Taxation Suite', slug: 'taxation-suite', description: 'Complete taxation practitioner suite: ITR filing, GST filing, TDS returns, and computation.', category: 'taxation', version: '3.0.0', size: '76 MB', platform: 'Windows / Web', iconUrl: '🧾', coverUrl: '', downloadUrl: '', price: 7999, isFree: false, active: true, order: 3, features: ['ITR-1 to ITR-7','GSTR-1/3B/9 Filing','TDS/TCS Returns','Client Manager','e-Sign Integration'], createdAt: now },
-      { id: uuidv4(), name: 'Dhangro Retail POS', slug: 'retail-pos', description: 'Point-of-sale for retail shops. Barcode scanner, thermal printer, and customer loyalty.', category: 'pos', version: '2.5.1', size: '55 MB', platform: 'Windows / Android', iconUrl: '🛒', coverUrl: '', downloadUrl: '', price: 5999, isFree: false, active: true, order: 4, features: ['Barcode POS','Thermal Printing','Loyalty Program','Offline Mode'], createdAt: now },
-      { id: uuidv4(), name: 'Dhangro CRM', slug: 'crm-software', description: 'Sales CRM with WhatsApp/SMS integration, follow-up reminders and lead scoring.', category: 'crm', version: '1.9.0', size: '28 MB', platform: 'Web / PWA', iconUrl: '📇', coverUrl: '', downloadUrl: '', price: 2999, isFree: false, active: true, order: 5, features: ['Lead Pipeline','WhatsApp/SMS','Follow-up Reminders','Reports'], createdAt: now }
+      { id: uuidv4(), name: 'Ledgra – Billing Software', slug: 'ledgra-billing', description: 'GST-ready billing & inventory software by Dhangro. Fast invoicing, e-Invoice, e-Way Bill, multi-user cloud access.', category: 'billing', version: '3.0.0', size: '48 MB', platform: 'Windows / Web / Android', iconUrl: '💼', coverUrl: '', downloadUrl: '', price: 4999, isFree: false, active: true, order: 1, features: ['GST + Non-GST Invoicing','e-Invoice + e-Way Bill','Inventory & Stock','Barcode / QR Support','Multi-user Cloud','WhatsApp Bill Share'], createdAt: now },
+      { id: uuidv4(), name: 'Project Report / DPR Software', slug: 'dpr-software', description: 'Auto-generate Detailed Project Reports (DPR) for MSME/PMEGP/Mudra/Stand-up India loans. Bank-ready format.', category: 'reporting', version: '2.2.0', size: '32 MB', platform: 'Windows / Web', iconUrl: '📈', coverUrl: '', downloadUrl: '', price: 3999, isFree: false, active: true, order: 2, features: ['MSME / PMEGP / Mudra','Bank-ready Format','Auto Financial Projections','5-Year P&L / BS / Cash Flow','Editable Word/PDF Output'], createdAt: now },
+      { id: uuidv4(), name: 'Balance Sheet Software', slug: 'balance-sheet-software', description: 'Prepare balance sheet, profit & loss and computation of income easily. Schedule III compliant.', category: 'accounting', version: '2.5.0', size: '38 MB', platform: 'Windows / Web', iconUrl: '📒', coverUrl: '', downloadUrl: '', price: 3499, isFree: false, active: true, order: 3, features: ['Schedule III Compliant','P&L + BS + Notes','Multi-year Comparison','Auto Ratios','Excel / PDF Export'], createdAt: now },
+      { id: uuidv4(), name: 'CMA Software', slug: 'cma-software', description: 'CMA data preparation for banks – working capital assessment, fund flow, MPBF calculation.', category: 'reporting', version: '2.1.0', size: '28 MB', platform: 'Windows / Web', iconUrl: '📊', coverUrl: '', downloadUrl: '', price: 4499, isFree: false, active: true, order: 4, features: ['Working Capital Assessment','MPBF Calculation','Fund Flow / Cash Flow','5-Year Projections','Bank Format Ready'], createdAt: now }
+    ])
+    await setCol.updateOne({ key: '__softwareSeedVer' }, { $set: { key: '__softwareSeedVer', value: 'v2', updatedAt: new Date() } }, { upsert: true })
+  }
+
+  // ===== Seed Academy Items (v2 - only portal training videos) =====
+  const acCol = db.collection('academyItems')
+  const acSeedVer = await setCol.findOne({ key: '__academySeedVer' })
+  if (!acSeedVer || acSeedVer.value !== 'v2') {
+    const oldSlugs = ['advisor-onboarding','sell-personal-loans','gst-filing-course','insurance-blueprint','product-handbook','digital-marketing']
+    await acCol.deleteMany({ slug: { $in: oldSlugs } })
+    const now = new Date()
+    await acCol.insertMany([
+      { id: uuidv4(), title: 'Portal Walkthrough – Super Admin Panel', slug: 'portal-walkthrough-admin', description: 'Complete tour of the Dhangro Super Admin panel – dashboard, services, categories, menus, roles, settings.', contentType: 'video', category: 'portal', level: 'Beginner', duration: '15 min', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 1, tags: ['portal','admin','walkthrough'], createdAt: now },
+      { id: uuidv4(), title: 'How to Create a Whitelabel Partner', slug: 'create-whitelabel', description: 'Step-by-step: Add a whitelabel partner, upload their logo, set custom domain, allocate services, and go live.', contentType: 'video', category: 'whitelabel', level: 'Beginner', duration: '12 min', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 2, tags: ['whitelabel','onboarding'], createdAt: now },
+      { id: uuidv4(), title: 'How to Onboard a Distributor', slug: 'onboard-distributor', description: 'Create distributor, assign region, set commission slabs, link retailers and manage wallet.', contentType: 'video', category: 'distributor', level: 'Beginner', duration: '10 min', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 3, tags: ['distributor','onboarding'], createdAt: now },
+      { id: uuidv4(), title: 'How to Onboard a Retailer / Advisor', slug: 'onboard-retailer', description: 'Retailer/Advisor registration, KYC, service activation, first transaction and commission flow.', contentType: 'video', category: 'retailer', level: 'Beginner', duration: '9 min', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 4, tags: ['retailer','advisor'], createdAt: now },
+      { id: uuidv4(), title: 'Managing Services & Categories', slug: 'manage-services', description: 'Add / edit / hide services, set B2B vs B2C visibility, pricing and commission on the portal.', contentType: 'video', category: 'portal', level: 'Beginner', duration: '11 min', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 5, tags: ['services','portal'], createdAt: now },
+      { id: uuidv4(), title: 'Leads, Webinar & Facebook Integration', slug: 'leads-webinar-fb', description: 'How Facebook lead webhook, auto webinar registration and follow-up templates work.', contentType: 'video', category: 'portal', level: 'Intermediate', duration: '14 min', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 6, tags: ['leads','webinar','facebook'], createdAt: now },
+      { id: uuidv4(), title: 'Accounting, Invoices & Tally XML Export', slug: 'accounting-tally', description: 'Ledgers, wallet flow, generate invoices/agreements and export Tally XML from the portal.', contentType: 'video', category: 'portal', level: 'Intermediate', duration: '13 min', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 7, tags: ['accounting','tally','invoices'], createdAt: now }
+    ])
+    await setCol.updateOne({ key: '__academySeedVer' }, { $set: { key: '__academySeedVer', value: 'v2', updatedAt: new Date() } }, { upsert: true })
+  }
+
+  // ===== Seed Partner Plans (Whitelabel / Distributor / Retailer) =====
+  const ppCol = db.collection('partnerPlans')
+  if (await ppCol.countDocuments() === 0) {
+    const now = new Date()
+    await ppCol.insertMany([
+      { id: uuidv4(), tier: 'retailer', name: 'Retailer / Advisor', tagline: 'Start earning from day one', investment: 999, currency: 'INR', period: 'One-time', color: '#10b981', icon: '🧑‍💼', order: 1, active: true, popular: false, features: ['Personal Dhangro Retailer Panel','Own wallet with instant commissions','All services (Fintech, Loans, Insurance, Taxation)','Leads dashboard + CRM','WhatsApp / SMS bulk share','Training videos + 24×7 support','Digital ID card & certificate'], benefits: ['0% joining fee for first 1000 partners*','Instant credit on every transaction','Zero infrastructure required','Work from anywhere'], createdAt: now },
+      { id: uuidv4(), tier: 'distributor', name: 'Distributor / Master Advisor', tagline: 'Build a team, multiply income', investment: 4999, currency: 'INR', period: 'One-time', color: '#3b82f6', icon: '👥', order: 2, active: true, popular: true, features: ['Everything in Retailer','Onboard unlimited retailers under you','Multi-level commission override','Territory / pincode allocation','Distributor CRM + team analytics','Monthly performance bonuses','Priority phone + WhatsApp support'], benefits: ['Passive income from retailer network','Exclusive regional rights','Marketing collaterals included','Dedicated relationship manager'], createdAt: now },
+      { id: uuidv4(), tier: 'whitelabel', name: 'Whitelabel Partner', tagline: 'Your own brand, our engine', investment: 24999, currency: 'INR', period: 'One-time', color: '#8b5cf6', icon: '🏢', order: 3, active: true, popular: false, features: ['Everything in Distributor','Own domain + logo + brand colours','Full custom mobile PWA','White-labeled invoices, receipts, mobile app','Bulk onboard distributors & retailers','Own pricing, own commissions','Dedicated tech + relationship team'], benefits: ['Complete SaaS platform ownership','No Dhangro branding anywhere','White-label API access','Business-in-a-box – ready in 48 hours'], createdAt: now }
     ])
   }
 
-  // ===== Seed Academy Items (knowledge & training videos) =====
-  const acCol = db.collection('academyItems')
-  if (await acCol.countDocuments() === 0) {
+  // ===== Seed Testimonials =====
+  const tCol = db.collection('testimonials')
+  if (await tCol.countDocuments() === 0) {
     const now = new Date()
-    await acCol.insertMany([
-      { id: uuidv4(), title: 'Advisor Onboarding – Complete Walkthrough', slug: 'advisor-onboarding', description: 'Step-by-step onboarding guide: KYC, wallet, first service activation.', contentType: 'video', category: 'onboarding', level: 'Beginner', duration: '18 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 1, tags: ['starter','kyc','onboarding'], createdAt: now },
-      { id: uuidv4(), title: 'How to Sell Personal Loans Effectively', slug: 'sell-personal-loans', description: 'Practical script, objection handling and lead generation tips for personal loans.', contentType: 'video', category: 'loans', level: 'Intermediate', duration: '32 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'Sales Coach', price: 0, isFree: true, active: true, order: 2, tags: ['loans','sales','scripts'], createdAt: now },
-      { id: uuidv4(), title: 'GST Filing – Beginner to Pro', slug: 'gst-filing-course', description: 'Learn GSTR-1, GSTR-3B, GSTR-9 with hands-on practical examples.', contentType: 'course', category: 'taxation', level: 'Advanced', duration: '4 hrs', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'CA Amit Sharma', price: 2499, isFree: false, active: true, order: 3, tags: ['gst','taxation','course'], createdAt: now },
-      { id: uuidv4(), title: 'Insurance Advisor Success Blueprint', slug: 'insurance-blueprint', description: 'Product knowledge, need analysis, closing techniques for life & general insurance.', contentType: 'video', category: 'insurance', level: 'Intermediate', duration: '45 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'IRDA Trainer', price: 0, isFree: true, active: true, order: 4, tags: ['insurance','sales'], createdAt: now },
-      { id: uuidv4(), title: 'Product Knowledge Handbook (PDF)', slug: 'product-handbook', description: 'Downloadable PDF – complete product catalogue with commission structure.', contentType: 'pdf', category: 'knowledge', level: 'All', duration: 'Read', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 5, tags: ['handbook','pdf'], createdAt: now },
-      { id: uuidv4(), title: 'Digital Marketing for Local Partners', slug: 'digital-marketing', description: 'Facebook, WhatsApp, Google My Business – get local leads at low cost.', contentType: 'video', category: 'marketing', level: 'Beginner', duration: '26 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'Marketing Coach', price: 0, isFree: true, active: true, order: 6, tags: ['marketing','digital','leads'], createdAt: now }
+    await tCol.insertMany([
+      { id: uuidv4(), name: 'Rajesh Kumar', role: 'Retailer', city: 'Lucknow, UP', rating: 5, quote: 'Dhangro portal joined karne ke baad meri monthly income 25,000 se badh kar 68,000 ho gayi. Sab kuch ek jagah – loans, insurance, billing software, sab.', avatarUrl: 'https://ui-avatars.com/api/?name=Rajesh+Kumar&background=1d4ed8&color=fff&size=128', order: 1, active: true, createdAt: now },
+      { id: uuidv4(), name: 'CA Priya Sharma', role: 'Distributor', city: 'Jaipur, RJ', rating: 5, quote: 'Ledgra billing aur CMA software ne mere clients ka time bacha diya. Dhangro CRM se leads follow-up bilkul automatic hai. Highly recommended.', avatarUrl: 'https://ui-avatars.com/api/?name=Priya+Sharma&background=10b981&color=fff&size=128', order: 2, active: true, createdAt: now },
+      { id: uuidv4(), name: 'Sanjay Verma', role: 'Whitelabel Partner', city: 'Bhopal, MP', rating: 5, quote: 'Apna brand launch karne ka sapna Dhangro whitelabel ne 3 din me sach kar diya. Custom domain, logo, mobile app – sab ready. Team support outstanding hai.', avatarUrl: 'https://ui-avatars.com/api/?name=Sanjay+Verma&background=f97316&color=fff&size=128', order: 3, active: true, createdAt: now },
+      { id: uuidv4(), name: 'Anita Patil', role: 'Retailer / Advisor', city: 'Nashik, MH', rating: 5, quote: 'Retail POS aur DPR software ne mere kirana ke saath consultancy business shuru karwa diya. Aaj main personal loans bhi karta hoon. Thanks Dhangro!', avatarUrl: 'https://ui-avatars.com/api/?name=Anita+Patil&background=ec4899&color=fff&size=128', order: 4, active: true, createdAt: now },
+      { id: uuidv4(), name: 'Vikram Singh', role: 'Distributor', city: 'Kanpur, UP', rating: 5, quote: 'Team ke saath 42 retailers onboard kiye. Har mahine ka override commission auto-credit ho jata hai. Portal reports se sab kuch transparent hai.', avatarUrl: 'https://ui-avatars.com/api/?name=Vikram+Singh&background=6366f1&color=fff&size=128', order: 5, active: true, createdAt: now },
+      { id: uuidv4(), name: 'CA Mohammed Idris', role: 'Chartered Accountant', city: 'Hyderabad, TS', rating: 5, quote: 'Balance sheet + CMA software combo bank-ready DPR banata hai 15 minute me. Mera loan processing time 70% kam ho gaya. Ledgra billing bhi excellent hai.', avatarUrl: 'https://ui-avatars.com/api/?name=Mohammed+Idris&background=059669&color=fff&size=128', order: 6, active: true, createdAt: now }
     ])
+  }
+
+  // ===== Seed Contact Settings =====
+  if (!(await setCol.findOne({ key: 'contact' }))) {
+    await setCol.insertOne({ id: uuidv4(), key: 'contact', value: {
+      companyName: 'Lakshya Tax Consultancy Services India Private Limited',
+      brand: 'Dhangro',
+      addressLine1: 'Corporate Office',
+      addressLine2: 'Lucknow, Uttar Pradesh, India',
+      city: 'Lucknow', state: 'Uttar Pradesh', pincode: '226001', country: 'India',
+      phone: '+91 90000 00000', altPhone: '', email: 'support@dhangro.com', supportEmail: 'help@dhangro.com',
+      whatsapp: '+91 90000 00000',
+      mapLat: 26.8467, mapLng: 80.9462, mapZoom: 14,
+      workingHours: 'Mon – Sat • 10 AM – 7 PM',
+      social: { facebook:'', instagram:'', youtube:'', linkedin:'', twitter:'' }
+    }, createdAt: new Date() })
+  }
+
+  // ===== Seed Upcoming Webinar Google Meet Setting =====
+  if (!(await setCol.findOne({ key: 'upcomingWebinar' }))) {
+    const meetIn3Days = new Date(); meetIn3Days.setDate(meetIn3Days.getDate() + 3)
+    await setCol.insertOne({ id: uuidv4(), key: 'upcomingWebinar', value: {
+      enabled: true,
+      title: 'Dhangro Partnership – Live Business Opportunity',
+      subtitle: 'Zero to ₹1 Lakh/month: Retailer, Distributor & Whitelabel model explained',
+      dateTime: meetIn3Days.toISOString(),
+      duration: 60,
+      language: 'Hindi + English',
+      speaker: 'Team Dhangro',
+      meetLink: '',
+      meetPlatform: 'Google Meet',
+      seats: 100,
+      seatsFilled: 62,
+      benefits: ['Live Q&A with founders','Exclusive early-bird partner offer','Free access to portal demo','Certificate of participation']
+    }, createdAt: new Date() })
   }
 
   // Branding upgrade (idempotent) - blue/green/orange like the logo
@@ -944,6 +1013,38 @@ async function handleRoute(request, { params }) {
       const list = await db.collection('academyItems').find({ active: { $ne: false } }).sort({ order: 1, createdAt: -1 }).toArray()
       return j(list.map(a => ({ id:a.id, title:a.title, slug:a.slug, description:a.description, contentType:a.contentType, category:a.category, level:a.level, duration:a.duration, videoUrl:a.videoUrl, thumbnailUrl:a.thumbnailUrl, resourceUrl:a.resourceUrl, instructor:a.instructor, price:a.price||0, isFree: a.isFree !== false, tags:a.tags||[], order:a.order||0 })))
     }
+
+    if (route === '/public/partner-plans' && method === 'GET') {
+      const list = await db.collection('partnerPlans').find({ active: { $ne: false } }).sort({ order: 1, createdAt: 1 }).toArray()
+      return j(list.map(p => ({ id:p.id, tier:p.tier, name:p.name, tagline:p.tagline, investment:p.investment, currency:p.currency||'INR', period:p.period, color:p.color, icon:p.icon, order:p.order||0, popular:!!p.popular, features:p.features||[], benefits:p.benefits||[] })))
+    }
+    if (route === '/public/testimonials' && method === 'GET') {
+      const list = await db.collection('testimonials').find({ active: { $ne: false } }).sort({ order: 1, createdAt: 1 }).toArray()
+      return j(list.map(t => ({ id:t.id, name:t.name, role:t.role, city:t.city, rating:t.rating||5, quote:t.quote, avatarUrl:t.avatarUrl, order:t.order||0 })))
+    }
+    if (route === '/public/contact' && method === 'GET') {
+      const s = await db.collection('settings').findOne({ key: 'contact' })
+      return j(s?.value || {})
+    }
+    if (route === '/public/upcoming-webinar' && method === 'GET') {
+      const s = await db.collection('settings').findOne({ key: 'upcomingWebinar' })
+      return j(s?.value || null)
+    }
+    if (route === '/public/partner-register' && method === 'POST') {
+      const body = await request.json().catch(()=>({}))
+      const { name, mobile, email, city, tier, planId, amount } = body
+      if (!name || !mobile || !tier) return j({ error: 'name, mobile, tier required' }, 400)
+      const plan = planId ? await db.collection('partnerPlans').findOne({ id: planId }) : await db.collection('partnerPlans').findOne({ tier })
+      const reg = {
+        id: uuidv4(), name, mobile, email: email||'', city: city||'', tier, planId: plan?.id || null,
+        planName: plan?.name || tier, amount: amount || plan?.investment || 0,
+        paymentStatus: 'pending', paymentRef: '', createdAt: new Date(), source: 'website'
+      }
+      await db.collection('partnerRegistrations').insertOne(reg)
+      // also push to leads for CRM
+      await db.collection('leads').insertOne({ id: uuidv4(), name, mobile, email: email||'', city: city||'', serviceInterest: `Partner: ${plan?.name || tier}`, source: 'partner-registration', status: 'new', notes: `Amount ₹${reg.amount}`, createdAt: new Date() })
+      return j({ ok: true, registrationId: reg.id, amount: reg.amount, planName: reg.planName, paymentInstructions: 'Team will contact you shortly to complete payment & activation.' })
+    }
     if (route === '/public/dsc-config' && method === 'GET') {
       const s = await db.collection('settings').findOne({ key:'dsc' })
       const v = s?.value || {}
@@ -1052,7 +1153,10 @@ async function handleRoute(request, { params }) {
       '/dsc-applications': 'dscApplications',
       '/wa-logs': 'waLogs',
       '/software-items': 'softwareItems',
-      '/academy-items': 'academyItems'
+      '/academy-items': 'academyItems',
+      '/partner-plans': 'partnerPlans',
+      '/testimonials': 'testimonials',
+      '/partner-registrations': 'partnerRegistrations'
     }
     // /:key list & create
     for (const [rt, col] of Object.entries(collectionRoutes)) {

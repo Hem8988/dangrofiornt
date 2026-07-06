@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { LogOut, Plus, Pencil, Trash2, Save, Copy, RefreshCw, Sparkles, Download, KeyRound, Zap, ExternalLink, MessageCircle, Send, Bell, Home, ChevronRight, LayoutDashboard, Users2, FileText, Wallet, Landmark, GraduationCap, Package, Settings2, ShieldCheck, ScrollText } from 'lucide-react'
+import { LogOut, Plus, Pencil, Trash2, Save, Copy, RefreshCw, Sparkles, Download, KeyRound, Zap, ExternalLink, MessageCircle, Send, Bell, Home, ChevronRight, LayoutDashboard, Users2, FileText, Wallet, Landmark, GraduationCap, Package, Settings2, ShieldCheck, ScrollText, MapPin } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, getToken, getUser, clearToken } from '@/lib/api'
 import Link from 'next/link'
@@ -48,7 +48,8 @@ const TAB_GROUPS = [
     { v:'insurance-apps', l:'Insurance Apps' },
     { v:'webinars', l:'Webinars' },
     { v:'webinar-reminders', l:'Reminders' },
-    { v:'templates', l:'Templates' }
+    { v:'templates', l:'Templates' },
+    { v:'testimonials', l:'Testimonials' }
   ]},
   { label: 'Accounting', icon: Landmark, items: [
     { v:'accounting', l:'Accounting Ledger' },
@@ -57,11 +58,15 @@ const TAB_GROUPS = [
     { v:'agreements', l:'Agreements' }
   ]},
   { label: 'Partners & Comms', icon: ScrollText, items: [
+    { v:'partner-plans', l:'Partner Plans' },
+    { v:'partner-regs', l:'Partner Registrations' },
     { v:'dsc', l:'DSC Partner' },
     { v:'whatsapp', l:'WhatsApp' }
   ]},
   { label: 'System', icon: Settings2, items: [
     { v:'platform', l:'Platform B2B/B2C' },
+    { v:'contact', l:'Contact & Map' },
+    { v:'upcoming-webinar', l:'Upcoming Webinar' },
     { v:'users', l:'Users' },
     { v:'roles', l:'Roles' },
     { v:'settings', l:'Settings' }
@@ -256,7 +261,8 @@ function CrudTable({ title, endpoint, columns, formFields, extraForm, badgeField
                  f.type==='switch'? <div><Switch checked={!!form[f.key]} onCheckedChange={v=>setForm({...form,[f.key]:v})}/></div> :
                  f.type==='select'? <Select value={form[f.key]||''} onValueChange={v=>setForm({...form,[f.key]:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{f.options.map(o=><SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent></Select> :
                  f.type==='number'? <Input type="number" value={form[f.key]??''} onChange={e=>setForm({...form,[f.key]:Number(e.target.value)})}/> :
-                 <Input value={form[f.key]||''} onChange={e=>setForm({...form,[f.key]:e.target.value})}/>}
+                 f.type==='csv'? <Textarea rows={3} placeholder="Enter comma-separated values, one per line preferred" value={(Array.isArray(form[f.key]) ? form[f.key].join(', ') : (form[f.key]||''))} onChange={e=>setForm({...form,[f.key]: e.target.value.split(',').map(s=>s.trim()).filter(Boolean)})}/> :
+                 <Input placeholder={f.placeholder||''} value={form[f.key]||''} onChange={e=>setForm({...form,[f.key]:e.target.value})}/>}
               </div>
             ))}
             {extraForm && extraForm(form, setForm)}
@@ -490,6 +496,73 @@ function Admin() {
           <TabsContent value="software" className="mt-4"><SoftwareUploadPanel/></TabsContent>
           <TabsContent value="academy" className="mt-4"><AcademyUploadPanel/></TabsContent>
 
+          <TabsContent value="partner-plans" className="mt-4"><CrudTable title="Partner Plans (Retailer / Distributor / Whitelabel)" endpoint="/partner-plans" defaultValues={{tier:'retailer',name:'',tagline:'',investment:999,currency:'INR',period:'One-time',color:'#10b981',icon:'🧑‍💼',order:99,active:true,popular:false,features:[],benefits:[]}}
+            columns={[
+              {key:'name',label:'Name',render:it=><b>{it.icon} {it.name}</b>},
+              {key:'tier',label:'Tier',render:it=><Badge>{it.tier}</Badge>},
+              {key:'investment',label:'Investment',render:it=><span className="font-bold" style={{color:it.color}}>₹{(it.investment||0).toLocaleString('en-IN')}</span>},
+              {key:'popular',label:'Popular',render:it=>it.popular?<Badge className="bg-orange-500 text-white">⭐ Popular</Badge>:'—'},
+              {key:'active',label:'Active',render:it=><Badge variant={it.active?'default':'secondary'}>{it.active?'Yes':'No'}</Badge>}
+            ]}
+            formFields={[
+              {key:'tier',label:'Tier',type:'select',options:[{value:'retailer',label:'Retailer / Advisor'},{value:'distributor',label:'Distributor'},{value:'whitelabel',label:'Whitelabel Partner'}]},
+              {key:'name',label:'Plan Name'},
+              {key:'tagline',label:'Tagline'},
+              {key:'investment',label:'Investment (₹)',type:'number'},
+              {key:'period',label:'Period',placeholder:'One-time / Monthly / Yearly'},
+              {key:'color',label:'Color HEX',placeholder:'#3b82f6'},
+              {key:'icon',label:'Icon (emoji)',placeholder:'🏢'},
+              {key:'order',label:'Sort Order',type:'number'},
+              {key:'active',label:'Active',type:'switch'},
+              {key:'popular',label:'Mark as Popular',type:'switch'},
+              {key:'features',label:'Features (comma-separated)',type:'csv'},
+              {key:'benefits',label:'Extra Benefits (comma-separated)',type:'csv'}
+            ]}/></TabsContent>
+
+          <TabsContent value="partner-regs" className="mt-4"><CrudTable title="Partner Registrations (Payment Pending / Completed)" endpoint="/partner-registrations" defaultValues={{}}
+            columns={[
+              {key:'name',label:'Name',render:it=><b>{it.name}</b>},
+              {key:'mobile',label:'Mobile'},
+              {key:'planName',label:'Plan'},
+              {key:'amount',label:'Amount',render:it=><span className="font-bold text-emerald-600">₹{(it.amount||0).toLocaleString('en-IN')}</span>},
+              {key:'paymentStatus',label:'Payment',render:it=><Badge variant={it.paymentStatus==='paid'?'default':'secondary'}>{it.paymentStatus}</Badge>},
+              {key:'city',label:'City'},
+              {key:'createdAt',label:'When',render:it=><span>{it.createdAt ? new Date(it.createdAt).toLocaleString() : ''}</span>}
+            ]}
+            formFields={[
+              {key:'name',label:'Name'},
+              {key:'mobile',label:'Mobile'},
+              {key:'email',label:'Email'},
+              {key:'city',label:'City'},
+              {key:'tier',label:'Tier'},
+              {key:'planName',label:'Plan Name'},
+              {key:'amount',label:'Amount',type:'number'},
+              {key:'paymentStatus',label:'Payment Status',type:'select',options:[{value:'pending',label:'Pending'},{value:'paid',label:'Paid'},{value:'failed',label:'Failed'},{value:'refunded',label:'Refunded'}]},
+              {key:'paymentRef',label:'Payment Reference'}
+            ]}/></TabsContent>
+
+          <TabsContent value="testimonials" className="mt-4"><CrudTable title="Website Testimonials / Reviews" endpoint="/testimonials" defaultValues={{active:true,rating:5,order:99,avatarUrl:''}}
+            columns={[
+              {key:'name',label:'Name',render:it=><div className="flex items-center gap-2"><img src={it.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(it.name||'D')}&background=1d4ed8&color=fff&size=48`} className="w-8 h-8 rounded-full"/><b>{it.name}</b></div>},
+              {key:'role',label:'Role'},
+              {key:'city',label:'City'},
+              {key:'rating',label:'Rating',render:it=><span className="text-orange-500">{'★'.repeat(it.rating||5)}</span>},
+              {key:'active',label:'Active',render:it=><Badge variant={it.active?'default':'secondary'}>{it.active?'Yes':'No'}</Badge>}
+            ]}
+            formFields={[
+              {key:'name',label:'Full Name'},
+              {key:'role',label:'Role',placeholder:'Retailer / Distributor / Whitelabel Partner / CA'},
+              {key:'city',label:'City, State'},
+              {key:'quote',label:'Review / Quote',type:'textarea'},
+              {key:'rating',label:'Rating (1-5)',type:'number'},
+              {key:'avatarUrl',label:'Avatar URL',placeholder:'https://... or leave blank (auto-generated from name)'},
+              {key:'order',label:'Sort Order',type:'number'},
+              {key:'active',label:'Show on Website',type:'switch'}
+            ]}/></TabsContent>
+
+          <TabsContent value="contact" className="mt-4"><ContactMapPanel/></TabsContent>
+          <TabsContent value="upcoming-webinar" className="mt-4"><UpcomingWebinarPanel/></TabsContent>
+
           </Tabs>
         </div>
       </main>
@@ -587,6 +660,166 @@ function SettingsPanel() {
 }
 
 export default Admin
+
+
+// ===== Contact & Google Map Settings Panel =====
+function ContactMapPanel() {
+  const [form, setForm] = useState({ companyName:'', brand:'Dhangro', addressLine1:'', addressLine2:'', city:'', state:'', pincode:'', country:'India', phone:'', altPhone:'', email:'', supportEmail:'', whatsapp:'', mapLat:26.8467, mapLng:80.9462, mapZoom:14, workingHours:'', social:{ facebook:'', instagram:'', youtube:'', linkedin:'', twitter:'' } })
+  const [loading, setLoading] = useState(false)
+
+  const load = async () => { try { const r = await api('/settings/contact'); if (r?.value) setForm(f => ({ ...f, ...r.value, social: { ...f.social, ...(r.value.social||{}) } })) } catch(e){} }
+  useEffect(()=>{ load() }, [])
+
+  const save = async () => {
+    setLoading(true)
+    try { await api('/settings/contact', { method:'PUT', body: form }); toast.success('Contact settings saved') }
+    catch(e){ toast.error(e.message) }
+    finally { setLoading(false) }
+  }
+
+  const mapEmbedUrl = `https://www.google.com/maps?q=${form.mapLat},${form.mapLng}&z=${form.mapZoom||14}&output=embed`
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card>
+        <CardHeader className="bg-gradient-to-r from-blue-50 to-emerald-50">
+          <CardTitle className="flex items-center gap-2"><MapPin className="w-5 h-5 text-blue-600"/>Contact & Google Map Settings</CardTitle>
+          <p className="text-sm text-muted-foreground mt-1">Website ke Contact page pe dikhne wali company details, address, phone, email aur Google Map location (latitude/longitude).</p>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-4 max-h-[70vh] overflow-y-auto">
+          <div><Label>Company Legal Name</Label><Input value={form.companyName} onChange={e=>setForm({...form, companyName:e.target.value})}/></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Brand</Label><Input value={form.brand} onChange={e=>setForm({...form, brand:e.target.value})}/></div>
+            <div><Label>Working Hours</Label><Input value={form.workingHours} onChange={e=>setForm({...form, workingHours:e.target.value})} placeholder="Mon-Sat • 10 AM - 7 PM"/></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Address Line 1</Label><Input value={form.addressLine1} onChange={e=>setForm({...form, addressLine1:e.target.value})}/></div>
+            <div><Label>Address Line 2</Label><Input value={form.addressLine2} onChange={e=>setForm({...form, addressLine2:e.target.value})}/></div>
+          </div>
+          <div className="grid grid-cols-4 gap-3">
+            <div><Label>City</Label><Input value={form.city} onChange={e=>setForm({...form, city:e.target.value})}/></div>
+            <div><Label>State</Label><Input value={form.state} onChange={e=>setForm({...form, state:e.target.value})}/></div>
+            <div><Label>Pincode</Label><Input value={form.pincode} onChange={e=>setForm({...form, pincode:e.target.value})}/></div>
+            <div><Label>Country</Label><Input value={form.country} onChange={e=>setForm({...form, country:e.target.value})}/></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Phone</Label><Input value={form.phone} onChange={e=>setForm({...form, phone:e.target.value})}/></div>
+            <div><Label>Alt Phone</Label><Input value={form.altPhone} onChange={e=>setForm({...form, altPhone:e.target.value})}/></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Email</Label><Input value={form.email} onChange={e=>setForm({...form, email:e.target.value})}/></div>
+            <div><Label>Support Email</Label><Input value={form.supportEmail} onChange={e=>setForm({...form, supportEmail:e.target.value})}/></div>
+          </div>
+          <div><Label>WhatsApp Number</Label><Input value={form.whatsapp} onChange={e=>setForm({...form, whatsapp:e.target.value})} placeholder="+91 90000 00000"/></div>
+
+          <div className="border-t pt-3">
+            <div className="text-sm font-bold mb-2">📍 Google Map Location</div>
+            <div className="grid grid-cols-3 gap-3">
+              <div><Label>Latitude</Label><Input type="number" step="any" value={form.mapLat} onChange={e=>setForm({...form, mapLat: Number(e.target.value)})}/></div>
+              <div><Label>Longitude</Label><Input type="number" step="any" value={form.mapLng} onChange={e=>setForm({...form, mapLng: Number(e.target.value)})}/></div>
+              <div><Label>Zoom (1-20)</Label><Input type="number" min="1" max="20" value={form.mapZoom} onChange={e=>setForm({...form, mapZoom: Number(e.target.value)})}/></div>
+            </div>
+            <div className="text-xs text-muted-foreground mt-1">Tip: Google Maps me apna office kholein → URL me @LAT,LNG,ZOOMz aata hai. Vahi lat/lng yahan paste karein.</div>
+          </div>
+
+          <div className="border-t pt-3">
+            <div className="text-sm font-bold mb-2">🌐 Social Media (optional)</div>
+            <div className="grid grid-cols-2 gap-2">
+              {['facebook','instagram','youtube','linkedin','twitter'].map(k => (
+                <div key={k}><Label className="capitalize">{k}</Label><Input value={form.social?.[k] || ''} onChange={e=>setForm({...form, social: { ...form.social, [k]: e.target.value } })} placeholder={`https://${k}.com/...`}/></div>
+              ))}
+            </div>
+          </div>
+
+          <Button onClick={save} disabled={loading} className="w-full mt-3 bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold"><Save className="w-4 h-4 mr-1"/>{loading?'Saving...':'Save Contact Settings'}</Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="bg-gradient-to-r from-orange-50 to-pink-50">
+          <CardTitle className="flex items-center gap-2"><MapPin className="w-5 h-5 text-orange-600"/>Live Preview</CardTitle>
+          <p className="text-xs text-muted-foreground">Yeh map website ke Contact section me dikhega.</p>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <div className="rounded-xl overflow-hidden shadow border">
+            <iframe src={mapEmbedUrl} className="w-full h-[420px] border-0" loading="lazy"/>
+          </div>
+          <div className="mt-3 text-xs text-muted-foreground">
+            <div><b>Coordinates:</b> {form.mapLat}, {form.mapLng} • Zoom: {form.mapZoom}</div>
+            <div className="mt-1"><b>Address:</b> {form.addressLine1}, {form.city}, {form.state} – {form.pincode}</div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+// ===== Upcoming Webinar (Google Meet) Panel =====
+function UpcomingWebinarPanel() {
+  const [form, setForm] = useState({ enabled:true, title:'', subtitle:'', dateTime:new Date().toISOString().slice(0,16), duration:60, language:'Hindi + English', speaker:'Team Dhangro', meetLink:'', meetPlatform:'Google Meet', seats:100, seatsFilled:0, benefits:[] })
+  const [loading, setLoading] = useState(false)
+
+  const load = async () => { try { const r = await api('/settings/upcomingWebinar'); if (r?.value) { const v = r.value; setForm({ ...v, dateTime: v.dateTime ? new Date(v.dateTime).toISOString().slice(0,16) : new Date().toISOString().slice(0,16), benefits: v.benefits || [] }) } } catch(e){} }
+  useEffect(()=>{ load() }, [])
+
+  const save = async () => {
+    setLoading(true)
+    try {
+      const payload = { ...form, dateTime: new Date(form.dateTime).toISOString() }
+      await api('/settings/upcomingWebinar', { method:'PUT', body: payload })
+      toast.success('Upcoming webinar saved. Homepage banner updated.')
+    } catch(e){ toast.error(e.message) }
+    finally { setLoading(false) }
+  }
+
+  const addBenefit = () => setForm({ ...form, benefits: [...(form.benefits||[]), 'New benefit'] })
+  const updateBenefit = (i, v) => { const b = [...(form.benefits||[])]; b[i] = v; setForm({ ...form, benefits: b }) }
+  const removeBenefit = (i) => setForm({ ...form, benefits: (form.benefits||[]).filter((_,idx) => idx !== i) })
+
+  return (
+    <Card>
+      <CardHeader className="bg-gradient-to-r from-rose-50 to-orange-50 flex flex-row items-center justify-between">
+        <div>
+          <CardTitle className="flex items-center gap-2">🔴 Upcoming Live Webinar</CardTitle>
+          <p className="text-sm text-muted-foreground mt-1">Homepage ke top pe dikhne wala prominent webinar banner. Google Meet link daal ke seats fill hone tak visitors ko register karwao.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label className="text-xs">Enabled</Label>
+          <Switch checked={!!form.enabled} onCheckedChange={v=>setForm({...form, enabled:v})}/>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3 pt-4">
+        <div className="grid md:grid-cols-2 gap-3">
+          <div className="md:col-span-2"><Label>Webinar Title</Label><Input value={form.title} onChange={e=>setForm({...form, title:e.target.value})} placeholder="Dhangro Partnership – Live Business Opportunity"/></div>
+          <div className="md:col-span-2"><Label>Subtitle / Description</Label><Input value={form.subtitle} onChange={e=>setForm({...form, subtitle:e.target.value})}/></div>
+          <div><Label>Date & Time</Label><Input type="datetime-local" value={form.dateTime} onChange={e=>setForm({...form, dateTime:e.target.value})}/></div>
+          <div><Label>Duration (minutes)</Label><Input type="number" value={form.duration} onChange={e=>setForm({...form, duration: Number(e.target.value)})}/></div>
+          <div><Label>Language</Label><Input value={form.language} onChange={e=>setForm({...form, language:e.target.value})}/></div>
+          <div><Label>Speaker / Host</Label><Input value={form.speaker} onChange={e=>setForm({...form, speaker:e.target.value})}/></div>
+          <div><Label>Platform</Label><Select value={form.meetPlatform} onValueChange={v=>setForm({...form, meetPlatform:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="Google Meet">Google Meet</SelectItem><SelectItem value="Zoom">Zoom</SelectItem><SelectItem value="MS Teams">MS Teams</SelectItem><SelectItem value="WebinarJam">WebinarJam</SelectItem><SelectItem value="Custom">Custom</SelectItem></SelectContent></Select></div>
+          <div className="md:col-span-2"><Label>Meet / Join Link (share with registered attendees)</Label><Input value={form.meetLink} onChange={e=>setForm({...form, meetLink:e.target.value})} placeholder="https://meet.google.com/xyz-abcd-efg"/></div>
+          <div><Label>Total Seats</Label><Input type="number" value={form.seats} onChange={e=>setForm({...form, seats: Number(e.target.value)})}/></div>
+          <div><Label>Seats Filled (shown as badge)</Label><Input type="number" value={form.seatsFilled} onChange={e=>setForm({...form, seatsFilled: Number(e.target.value)})}/></div>
+        </div>
+        <div className="border-t pt-3">
+          <div className="flex items-center justify-between mb-2">
+            <Label className="text-sm font-bold">Key Benefits</Label>
+            <Button size="sm" variant="outline" onClick={addBenefit}><Plus className="w-4 h-4 mr-1"/>Add</Button>
+          </div>
+          <div className="space-y-2">
+            {(form.benefits||[]).map((b,i) => (
+              <div key={i} className="flex gap-2">
+                <Input value={b} onChange={e=>updateBenefit(i, e.target.value)}/>
+                <Button size="icon" variant="ghost" onClick={()=>removeBenefit(i)}><Trash2 className="w-4 h-4 text-red-500"/></Button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <Button onClick={save} disabled={loading} className="w-full bg-gradient-to-r from-rose-500 to-orange-500 text-white font-bold"><Save className="w-4 h-4 mr-1"/>{loading?'Saving...':'Save Upcoming Webinar'}</Button>
+      </CardContent>
+    </Card>
+  )
+}
 
 // ===== Software Uploads Panel =====
 function SoftwareUploadPanel() {

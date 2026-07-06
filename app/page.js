@@ -22,11 +22,19 @@ const Home = () => {
   const [loanOffer, setLoanOffer] = useState(null)
   const [softwareItems, setSoftwareItems] = useState([])
   const [academyItems, setAcademyItems] = useState([])
+  const [partnerPlans, setPartnerPlans] = useState([])
+  const [testimonials, setTestimonials] = useState([])
+  const [upcomingWebinar, setUpcomingWebinar] = useState(null)
+  const [contactInfo, setContactInfo] = useState(null)
   const [app, setApp] = useState({ appName: 'Dhangro', tagline: 'Grow Together, Digitally', logo: LOGO_FALLBACK, poweredBy: 'Lakshya Tax Consultancy Services India Private Limited' })
   const [openMenu, setOpenMenu] = useState(false)
   const [installEvt, setInstallEvt] = useState(null)
   const [leadOpen, setLeadOpen] = useState(false)
   const [joinOpen, setJoinOpen] = useState(false)
+  const [partnerRegOpen, setPartnerRegOpen] = useState(false)
+  const [selectedPlan, setSelectedPlan] = useState(null)
+  const [partnerReg, setPartnerReg] = useState({ name:'', mobile:'', email:'', city:'' })
+  const [regSubmitted, setRegSubmitted] = useState(null)
   const [lead, setLead] = useState({ name:'', mobile:'', email:'', city:'', serviceInterest:'' })
   const [webinarSelected, setWebinarSelected] = useState(null)
   const [activePlay, setActivePlay] = useState(null)
@@ -40,8 +48,12 @@ const Home = () => {
       api('/public/app').catch(()=>({})),
       api('/public/loan-offer').catch(()=>null),
       api('/public/software-items').catch(()=>[]),
-      api('/public/academy-items').catch(()=>[])
-    ]).then(([m,c,s,w,a,lo,sw,ac]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); if (a && a.appName) setApp({ ...app, ...a, logo: a.logo || LOGO_FALLBACK }); setLoanOffer(lo); setSoftwareItems(sw||[]); setAcademyItems(ac||[]) })
+      api('/public/academy-items').catch(()=>[]),
+      api('/public/partner-plans').catch(()=>[]),
+      api('/public/testimonials').catch(()=>[]),
+      api('/public/upcoming-webinar').catch(()=>null),
+      api('/public/contact').catch(()=>({}))
+    ]).then(([m,c,s,w,a,lo,sw,ac,pp,ts,uw,ct]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); if (a && a.appName) setApp({ ...app, ...a, logo: a.logo || LOGO_FALLBACK }); setLoanOffer(lo); setSoftwareItems(sw||[]); setAcademyItems(ac||[]); setPartnerPlans(pp||[]); setTestimonials(ts||[]); setUpcomingWebinar(uw); setContactInfo(ct||{}) })
     const beforeInstall = (e) => { e.preventDefault(); setInstallEvt(e) }
     window.addEventListener('beforeinstallprompt', beforeInstall)
     return () => window.removeEventListener('beforeinstallprompt', beforeInstall)
@@ -73,6 +85,21 @@ const Home = () => {
   }
 
   const openWebinarReg = (w) => { setWebinarSelected(w); setLead(l=>({ ...l, serviceInterest: w.title })); setLeadOpen(true) }
+
+  const openPartnerReg = (plan) => { setSelectedPlan(plan); setPartnerReg({ name:'', mobile:'', email:'', city:'' }); setRegSubmitted(null); setPartnerRegOpen(true) }
+  const submitPartnerReg = async () => {
+    if (!partnerReg.name || !partnerReg.mobile) { toast.error('Name aur mobile zaruri hain'); return }
+    try {
+      const res = await api('/public/partner-register', { method:'POST', body: { ...partnerReg, tier: selectedPlan.tier, planId: selectedPlan.id, amount: selectedPlan.investment } })
+      setRegSubmitted(res)
+      toast.success('Registration submitted! Payment details neeche dekho.')
+    } catch(e){ toast.error(e.message) }
+  }
+
+  const formatWebinarDate = (iso) => {
+    if (!iso) return ''
+    try { const d = new Date(iso); return d.toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) } catch { return iso }
+  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -126,6 +153,47 @@ const Home = () => {
 
       {/* Loan Best Offer Banner removed from homepage per client request.
           Available only on /loans page — B2B partners earn commission on referrals via their own links. */}
+
+      {/* Upcoming Webinar - Prominent (Register with Google Meet) */}
+      {upcomingWebinar?.enabled && (
+        <section className="relative bg-gradient-to-r from-orange-500 via-rose-500 to-pink-600 text-white overflow-hidden">
+          <div className="absolute inset-0 opacity-20" style={{backgroundImage:'radial-gradient(circle at 10% 20%, #fff 2px, transparent 2px), radial-gradient(circle at 90% 80%, #fff 1.5px, transparent 1.5px)', backgroundSize:'60px 60px'}}></div>
+          <div className="container mx-auto px-4 py-8 relative">
+            <div className="flex flex-col lg:flex-row items-center gap-6 justify-between">
+              <div className="flex items-center gap-4 flex-1">
+                <div className="hidden sm:grid place-items-center w-16 h-16 rounded-2xl bg-white/20 backdrop-blur border border-white/30">
+                  <PlayCircle className="w-9 h-9"/>
+                </div>
+                <div className="flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge className="bg-white text-rose-600 font-bold animate-pulse">🔴 LIVE WEBINAR</Badge>
+                    <Badge className="bg-black/30 text-white border-white/30">{upcomingWebinar.meetPlatform || 'Google Meet'}</Badge>
+                    <Badge className="bg-black/30 text-white border-white/30">{upcomingWebinar.language}</Badge>
+                  </div>
+                  <div className="mt-1.5 text-xl md:text-2xl font-black">{upcomingWebinar.title}</div>
+                  <div className="text-sm text-white/90 mt-0.5">{upcomingWebinar.subtitle}</div>
+                  <div className="flex flex-wrap gap-3 mt-2 text-xs md:text-sm">
+                    <span className="inline-flex items-center gap-1">📅 <b>{formatWebinarDate(upcomingWebinar.dateTime)}</b></span>
+                    <span className="inline-flex items-center gap-1">⏱ {upcomingWebinar.duration} min</span>
+                    <span className="inline-flex items-center gap-1">🎤 {upcomingWebinar.speaker}</span>
+                    <span className="inline-flex items-center gap-1">💺 {upcomingWebinar.seatsFilled}/{upcomingWebinar.seats} seats</span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch gap-2 shrink-0">
+                <Button size="lg" onClick={()=>setLeadOpen(true)} className="bg-white text-rose-600 hover:bg-orange-100 font-black shadow-xl text-base">
+                  <PlayCircle className="w-5 h-5 mr-2"/>Register Free – Google Meet
+                </Button>
+                {upcomingWebinar.meetLink && (
+                  <a href={upcomingWebinar.meetLink} target="_blank" rel="noreferrer">
+                    <Button size="lg" variant="outline" className="bg-transparent border-2 border-white text-white hover:bg-white hover:text-rose-600 font-bold w-full">Join Meet Now</Button>
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Stats strip */}
       <section className="bg-white border-b">
@@ -226,36 +294,70 @@ const Home = () => {
         </section>
       )}
 
-      {/* Become Partner */}
-      <section id="partner" className="py-16">
+      {/* Become Partner - 3-tier Plans with Minimum Investment */}
+      <section id="partner" className="py-20 bg-gradient-to-b from-slate-50 via-white to-blue-50/60">
         <div className="container mx-auto px-4">
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-emerald-500 to-orange-500 p-8 md:p-14 text-white shadow-2xl">
-            <div className="absolute -top-16 -right-16 w-72 h-72 rounded-full bg-white/10 blur-3xl"></div>
-            <div className="absolute -bottom-16 -left-16 w-72 h-72 rounded-full bg-white/10 blur-3xl"></div>
-            <div className="relative grid md:grid-cols-2 gap-8 items-center">
-              <div>
-                <Badge className="bg-white/20 text-white border-white/30"><Zap className="w-3 h-3 mr-1"/> Become Partner</Badge>
-                <h2 className="mt-3 text-3xl md:text-4xl font-black">Start Earning with Dhangro Today</h2>
-                <p className="mt-3 text-white/90">Join as a Retailer, Advisor or Distributor. Offer 50+ digital services in your area — earn attractive commissions on every transaction.</p>
-                <ul className="mt-4 space-y-2 text-sm">
-                  <li className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> Zero setup cost</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> Instant activation</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-orange-200"/> Free training via Dhangro Academy</li>
-                </ul>
-                <Button size="lg" onClick={()=>setJoinOpen(true)} className="mt-6 bg-white text-blue-700 hover:bg-orange-100 font-bold shadow-lg">Become Partner <ArrowRight className="w-4 h-4 ml-1"/></Button>
-              </div>
-              <div className="hidden md:block">
-                <div className="grid grid-cols-2 gap-3">
-                  {[{n:'Retailer',d:'Serve customers in your shop', c:'from-blue-400/30'},{n:'Advisor',d:'Sell insurance & loans', c:'from-emerald-400/30'},{n:'Distributor',d:'Build a retailer network', c:'from-orange-400/30'},{n:'Whitelabel',d:'Your own branded platform', c:'from-blue-500/30'}].map((r,i)=>(
-                    <div key={i} className={`rounded-2xl p-4 bg-gradient-to-br ${r.c} to-white/5 border border-white/20 backdrop-blur`}>
-                      <div className="font-bold">{r.n}</div>
-                      <div className="text-xs text-white/80 mt-1">{r.d}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+          <div className="text-center mb-12 max-w-3xl mx-auto">
+            <Badge className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white border-0"><Zap className="w-3 h-3 mr-1"/> Business Partnership</Badge>
+            <h2 className="mt-3 text-3xl md:text-5xl font-black bg-gradient-to-r from-blue-700 via-emerald-600 to-orange-600 bg-clip-text text-transparent">Become a Dhangro Partner</h2>
+            <p className="mt-3 text-slate-600 text-lg">Retailer, Distributor ya Whitelabel — apne budget & goal ke hisab se plan choose karein aur turant kamai shuru karein.</p>
+            <div className="flex flex-wrap justify-center gap-3 mt-4 text-xs">
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white shadow border"><ShieldCheck className="w-3.5 h-3.5 text-emerald-500"/> RBI-guided Fintech</span>
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white shadow border"><Award className="w-3.5 h-3.5 text-orange-500"/> ISO 27001 Ready</span>
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white shadow border"><Users className="w-3.5 h-3.5 text-blue-600"/> 1000+ active partners</span>
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white shadow border"><TrendingUp className="w-3.5 h-3.5 text-pink-500"/> ₹50Cr+ txn/month</span>
             </div>
           </div>
+
+          <div className="grid md:grid-cols-3 gap-6 max-w-6xl mx-auto">
+            {partnerPlans.map(plan => (
+              <div key={plan.id} className={`relative rounded-3xl bg-white border-2 shadow-lg hover:shadow-2xl transition-all group ${plan.popular ? 'border-blue-500 md:-mt-4 md:mb-4 scale-100 md:scale-105' : 'border-slate-200'}`}>
+                {plan.popular && <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-gradient-to-r from-blue-600 to-emerald-500 text-white text-xs font-black shadow-lg">⭐ MOST POPULAR</div>}
+                <div className="p-6 md:p-7">
+                  <div className="flex items-start gap-3">
+                    <div className="w-14 h-14 rounded-2xl grid place-items-center text-3xl shadow-md" style={{background: `linear-gradient(135deg, ${plan.color}22, ${plan.color}44)`}}>{plan.icon}</div>
+                    <div className="flex-1">
+                      <div className="text-lg font-black text-slate-900">{plan.name}</div>
+                      <div className="text-xs text-slate-500 mt-0.5">{plan.tagline}</div>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 py-4 border-y border-slate-100">
+                    <div className="text-xs uppercase tracking-wider font-bold text-slate-500">Minimum Investment</div>
+                    <div className="flex items-end gap-1 mt-1">
+                      <span className="text-4xl font-black" style={{color: plan.color}}>₹{plan.investment.toLocaleString('en-IN')}</span>
+                      <span className="text-sm text-slate-500 pb-1">{plan.period}</span>
+                    </div>
+                    <div className="text-xs text-slate-500 mt-1">GST included • Refundable within 7 days*</div>
+                  </div>
+
+                  <div className="mt-4">
+                    <div className="text-xs font-bold uppercase text-slate-600 mb-2">What you get</div>
+                    <ul className="space-y-1.5">
+                      {(plan.features||[]).map((f,i) => (
+                        <li key={i} className="flex items-start gap-2 text-sm text-slate-700"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" style={{color: plan.color}}/>{f}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {plan.benefits && plan.benefits.length > 0 && (
+                    <div className="mt-4 rounded-xl p-3 text-xs" style={{background: `${plan.color}0F`, border: `1px solid ${plan.color}33`}}>
+                      <div className="font-bold mb-1" style={{color: plan.color}}>Extra Benefits</div>
+                      <ul className="space-y-0.5">
+                        {plan.benefits.map((b,i) => <li key={i} className="flex items-start gap-1.5"><span style={{color: plan.color}}>▸</span>{b}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  <Button onClick={()=>openPartnerReg(plan)} className="mt-6 w-full font-black text-base shadow-lg hover:shadow-xl transition-all text-white" style={{background: `linear-gradient(135deg, ${plan.color}, ${plan.color}dd)`}}>
+                    Register as {plan.tier === 'whitelabel' ? 'Whitelabel' : plan.tier === 'distributor' ? 'Distributor' : 'Retailer'} <ArrowRight className="w-4 h-4 ml-1"/>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-8 text-center text-sm text-slate-500">Confused which plan is best? <button onClick={()=>setJoinOpen(true)} className="text-blue-600 font-bold underline">Get a free consultation call →</button></div>
         </div>
       </section>
 
@@ -351,12 +453,120 @@ const Home = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Contact strip */}
-      <section id="contact" className="py-14 bg-gradient-to-r from-blue-700 via-emerald-600 to-orange-500 text-white">
-        <div className="container mx-auto px-4 grid md:grid-cols-3 gap-6">
-          <div className="flex items-start gap-3"><Phone className="w-6 h-6 shrink-0 text-orange-200"/><div><div className="font-bold">Call Us</div><div className="text-white/90">+91 99177 55860</div></div></div>
-          <div className="flex items-start gap-3"><Mail className="w-6 h-6 shrink-0 text-orange-200"/><div><div className="font-bold">Email Us</div><div className="text-white/90">info@dhangro.com</div></div></div>
-          <div className="flex items-start gap-3"><MapPin className="w-6 h-6 shrink-0 text-orange-200"/><div><div className="font-bold">Visit Us</div><div className="text-white/90">Bazpur, Udham Singh Nagar,<br/>Uttarakhand – 262401</div></div></div>
+      {/* Testimonials / Reviews */}
+      {testimonials.length > 0 && (
+        <section id="reviews" className="py-16 bg-gradient-to-b from-white to-slate-50">
+          <div className="container mx-auto px-4">
+            <div className="text-center mb-10 max-w-2xl mx-auto">
+              <Badge className="bg-gradient-to-r from-orange-500 to-pink-500 text-white border-0">⭐ Reviews & Ratings</Badge>
+              <h2 className="mt-3 text-3xl md:text-4xl font-black">Loved by Partners Across India</h2>
+              <div className="mt-3 flex items-center justify-center gap-2">
+                <div className="flex text-orange-400 text-2xl">★★★★★</div>
+                <span className="text-slate-600"><b>4.9/5</b> from <b>1,240+</b> verified partners</span>
+              </div>
+            </div>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {testimonials.map(t => (
+                <div key={t.id} className="rounded-2xl bg-white p-6 shadow-lg hover:shadow-xl border-2 border-slate-100 hover:border-blue-200 transition relative">
+                  <div className="absolute -top-3 -left-3 w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 to-emerald-500 grid place-items-center text-white text-2xl font-black shadow-md">&ldquo;</div>
+                  <div className="flex text-orange-400 text-lg mb-2">{'★'.repeat(t.rating || 5)}</div>
+                  <p className="text-slate-700 text-sm italic leading-relaxed">&ldquo;{t.quote}&rdquo;</p>
+                  <div className="mt-4 pt-4 border-t flex items-center gap-3">
+                    <img src={t.avatarUrl} alt={t.name} className="w-11 h-11 rounded-full border-2 border-white shadow"/>
+                    <div>
+                      <div className="font-bold text-slate-900">{t.name}</div>
+                      <div className="text-xs text-slate-500">{t.role} • {t.city}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Trust Banner */}
+      <section className="py-10 bg-slate-900 text-white overflow-hidden">
+        <div className="container mx-auto px-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+            <div><div className="text-3xl md:text-4xl font-black bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">₹50Cr+</div><div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Monthly Transactions</div></div>
+            <div><div className="text-3xl md:text-4xl font-black bg-gradient-to-r from-emerald-400 to-orange-400 bg-clip-text text-transparent">1000+</div><div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Active Partners</div></div>
+            <div><div className="text-3xl md:text-4xl font-black bg-gradient-to-r from-orange-400 to-pink-400 bg-clip-text text-transparent">50+</div><div className="text-xs text-slate-400 uppercase tracking-wider mt-1">Cities Covered</div></div>
+            <div><div className="text-3xl md:text-4xl font-black bg-gradient-to-r from-pink-400 to-blue-400 bg-clip-text text-transparent">99.9%</div><div className="text-xs text-slate-400 uppercase tracking-wider mt-1">System Uptime</div></div>
+          </div>
+        </div>
+      </section>
+
+      {/* Contact Section with Google Map */}
+      <section id="contact" className="py-16 bg-white">
+        <div className="container mx-auto px-4">
+          <div className="text-center mb-10 max-w-2xl mx-auto">
+            <Badge className="bg-gradient-to-r from-blue-600 to-emerald-500 text-white border-0">📍 Get in Touch</Badge>
+            <h2 className="mt-3 text-3xl md:text-4xl font-black">Contact Dhangro</h2>
+            <p className="mt-2 text-slate-600">Support, Business enquiry ya Partnership – hum sabhi channels par uplabdh hain.</p>
+          </div>
+          <div className="grid lg:grid-cols-5 gap-6">
+            {/* Left: Contact cards */}
+            <div className="lg:col-span-2 space-y-3">
+              <div className="rounded-2xl border-2 border-blue-100 p-5 hover:border-blue-400 hover:shadow-lg transition">
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-blue-100 grid place-items-center"><Phone className="w-5 h-5 text-blue-600"/></div>
+                  <div>
+                    <div className="text-xs uppercase font-bold text-slate-500">Call Us</div>
+                    <div className="font-black text-lg text-slate-900">{contactInfo?.phone || '+91 90000 00000'}</div>
+                    {contactInfo?.altPhone && <div className="text-sm text-slate-600">{contactInfo.altPhone}</div>}
+                    <div className="text-xs text-slate-500 mt-1">{contactInfo?.workingHours || 'Mon – Sat • 10 AM – 7 PM'}</div>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-2xl border-2 border-emerald-100 p-5 hover:border-emerald-400 hover:shadow-lg transition">
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-100 grid place-items-center"><Mail className="w-5 h-5 text-emerald-600"/></div>
+                  <div>
+                    <div className="text-xs uppercase font-bold text-slate-500">Email</div>
+                    <div className="font-black text-slate-900">{contactInfo?.email || 'support@dhangro.com'}</div>
+                    {contactInfo?.supportEmail && <div className="text-sm text-slate-600">{contactInfo.supportEmail}</div>}
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-2xl border-2 border-orange-100 p-5 hover:border-orange-400 hover:shadow-lg transition">
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-xl bg-orange-100 grid place-items-center"><MapPin className="w-5 h-5 text-orange-600"/></div>
+                  <div>
+                    <div className="text-xs uppercase font-bold text-slate-500">Visit Us</div>
+                    <div className="font-black text-slate-900">{contactInfo?.companyName || 'Dhangro HQ'}</div>
+                    <div className="text-sm text-slate-600 mt-0.5">{contactInfo?.addressLine1}{contactInfo?.addressLine1 ? ',' : ''} {contactInfo?.addressLine2}</div>
+                    <div className="text-sm text-slate-600">{contactInfo?.city}, {contactInfo?.state} – {contactInfo?.pincode}</div>
+                  </div>
+                </div>
+              </div>
+              {contactInfo?.whatsapp && (
+                <a href={`https://wa.me/${(contactInfo.whatsapp||'').replace(/[^0-9]/g,'')}`} target="_blank" rel="noreferrer">
+                  <div className="rounded-2xl border-2 border-emerald-200 p-5 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-xl bg-emerald-500 grid place-items-center text-white text-xl">💬</div>
+                      <div>
+                        <div className="text-xs uppercase font-bold text-emerald-700">WhatsApp Chat</div>
+                        <div className="font-black text-emerald-800">{contactInfo.whatsapp}</div>
+                      </div>
+                    </div>
+                  </div>
+                </a>
+              )}
+            </div>
+            {/* Right: Google Map */}
+            <div className="lg:col-span-3">
+              <div className="rounded-2xl overflow-hidden shadow-xl border-4 border-white ring-1 ring-slate-200 h-full min-h-[360px] bg-slate-100">
+                <iframe
+                  title="Dhangro Location"
+                  src={`https://www.google.com/maps?q=${contactInfo?.mapLat || 26.8467},${contactInfo?.mapLng || 80.9462}&z=${contactInfo?.mapZoom || 14}&output=embed`}
+                  className="w-full h-full min-h-[360px] border-0"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -432,6 +642,57 @@ const Home = () => {
             </div>
             <Button className="mt-2 bg-gradient-to-r from-emerald-500 to-orange-500 text-white font-bold" onClick={submitJoin}>Join Now</Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Partner Registration Dialog with Payment Details */}
+      <Dialog open={partnerRegOpen} onOpenChange={setPartnerRegOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span className="text-2xl">{selectedPlan?.icon}</span>
+              Register as {selectedPlan?.name}
+            </DialogTitle>
+          </DialogHeader>
+          {!regSubmitted ? (
+            <div className="grid gap-3 mt-2">
+              <div className="rounded-xl p-3 border-2" style={{background: (selectedPlan?.color||'#3b82f6')+'11', borderColor: (selectedPlan?.color||'#3b82f6')+'55'}}>
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-semibold">Minimum Investment</div>
+                  <div className="text-2xl font-black" style={{color: selectedPlan?.color}}>₹{selectedPlan?.investment?.toLocaleString('en-IN')}</div>
+                </div>
+                <div className="text-xs text-slate-600 mt-1">{selectedPlan?.period} • GST included</div>
+              </div>
+              <div><Label>Full Name*</Label><Input value={partnerReg.name} onChange={e=>setPartnerReg({...partnerReg, name:e.target.value})} placeholder="Aapka pura naam"/></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>Mobile*</Label><Input value={partnerReg.mobile} onChange={e=>setPartnerReg({...partnerReg, mobile:e.target.value})} placeholder="10-digit mobile"/></div>
+                <div><Label>Email</Label><Input value={partnerReg.email} onChange={e=>setPartnerReg({...partnerReg, email:e.target.value})} placeholder="you@example.com"/></div>
+              </div>
+              <div><Label>City / State</Label><Input value={partnerReg.city} onChange={e=>setPartnerReg({...partnerReg, city:e.target.value})} placeholder="Lucknow, UP"/></div>
+              <div className="text-xs text-slate-500 flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-500"/> Aapki details 100% secure & encrypted hain</div>
+              <Button className="mt-2 font-black text-base text-white shadow-lg" style={{background: `linear-gradient(135deg, ${selectedPlan?.color}, ${selectedPlan?.color}dd)`}} onClick={submitPartnerReg}>
+                Register & Proceed to Pay ₹{selectedPlan?.investment?.toLocaleString('en-IN')} <ArrowRight className="w-4 h-4 ml-1"/>
+              </Button>
+              <div className="text-[10px] text-center text-slate-500">By registering, you agree to our Terms & Refund Policy</div>
+            </div>
+          ) : (
+            <div className="mt-2 space-y-4">
+              <div className="rounded-xl p-4 bg-emerald-50 border-2 border-emerald-200 text-center">
+                <div className="text-4xl">✅</div>
+                <div className="mt-2 font-black text-lg text-emerald-800">Registration Confirmed!</div>
+                <div className="text-xs text-emerald-700 mt-1">Reg ID: <b>{regSubmitted.registrationId}</b></div>
+              </div>
+              <div className="rounded-xl p-4 border-2 border-orange-200 bg-orange-50">
+                <div className="text-xs font-bold uppercase text-orange-700">Payment Instructions</div>
+                <div className="text-sm text-slate-800 mt-2">Amount to pay: <b className="text-orange-700 text-lg">₹{regSubmitted.amount?.toLocaleString('en-IN')}</b></div>
+                <div className="text-sm text-slate-700 mt-2">{regSubmitted.paymentInstructions}</div>
+                <div className="mt-3 text-xs text-slate-600">
+                  Payment options: <b>UPI</b>, <b>Bank Transfer</b>, <b>Debit/Credit Card</b>. Our onboarding team will call within 15 minutes with a secure payment link on your WhatsApp.
+                </div>
+              </div>
+              <Button className="w-full bg-gradient-to-r from-emerald-500 to-blue-500 text-white font-bold" onClick={()=>setPartnerRegOpen(false)}>Close</Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
