@@ -73,10 +73,10 @@ export default function LoansPage() {
                   </div>
                 </div>
                 <div className="text-center">
-                  <Button size="lg" onClick={openOffer} className="w-full bg-gradient-to-r from-emerald-500 via-orange-500 to-red-500 hover:brightness-110 text-white font-black text-lg py-7 shadow-lg">
-                    {offer.buttonText || 'Check Your Best Loan Offer'} <ArrowRight className="w-5 h-5 ml-1"/>
+                  <Button size="lg" onClick={openOffer} className="w-full bg-gradient-to-r from-emerald-500 via-orange-500 to-red-500 hover:brightness-110 text-white font-bold text-sm md:text-base py-4 shadow-lg">
+                    {offer.buttonText || 'Check Your Best Loan Offer'} <ArrowRight className="w-4 h-4 ml-1"/>
                   </Button>
-                  <div className="text-[10px] text-muted-foreground mt-2">Powered by IndiaSales / GroMo network</div>
+                  <div className="text-[10px] text-muted-foreground mt-2">Powered by our lending partner network</div>
                 </div>
               </div>
               {offer.disclaimer && <div className="mt-6 pt-4 border-t text-xs text-muted-foreground">{offer.disclaimer}</div>}

@@ -13,10 +13,189 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { LogOut, Plus, Pencil, Trash2, Save, Copy, RefreshCw, Sparkles, Download, KeyRound, Zap, ExternalLink, MessageCircle, Send } from 'lucide-react'
+import { LogOut, Plus, Pencil, Trash2, Save, Copy, RefreshCw, Sparkles, Download, KeyRound, Zap, ExternalLink, MessageCircle, Send, Bell, Home, ChevronRight, LayoutDashboard, Users2, FileText, Wallet, Landmark, GraduationCap, Package, Settings2, ShieldCheck, ScrollText } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, getToken, getUser, clearToken } from '@/lib/api'
 import Link from 'next/link'
+
+
+// ===== Tab groups for LEFT sidebar navigation =====
+const TAB_GROUPS = [
+  { label: 'Overview', icon: LayoutDashboard, items: [
+    { v:'dashboard', l:'Dashboard' },
+    { v:'advreports', l:'Advanced Reports' },
+    { v:'reports', l:'CSV Exports' },
+    { v:'audit', l:'Audit Logs' },
+    { v:'fb-logs', l:'FB Webhook Logs' }
+  ]},
+  { label: 'Fintech & Loans', icon: Wallet, items: [
+    { v:'eko', l:'Fintech API' },
+    { v:'gromo', l:'Loans API' },
+    { v:'loan-offer', l:'Loan Offer Link' },
+    { v:'loan-products', l:'Loan Products' },
+    { v:'loan-leads', l:'Loan CRM' }
+  ]},
+  { label: 'Products & Content', icon: Package, items: [
+    { v:'services', l:'Services' },
+    { v:'categories', l:'Categories' },
+    { v:'software', l:'Software Uploads' },
+    { v:'academy', l:'Academy Content' },
+    { v:'menus', l:'Menus' },
+    { v:'pages', l:'Pages' }
+  ]},
+  { label: 'CRM & Marketing', icon: Users2, items: [
+    { v:'leads', l:'Leads (CRM)' },
+    { v:'insurance-apps', l:'Insurance Apps' },
+    { v:'webinars', l:'Webinars' },
+    { v:'webinar-reminders', l:'Reminders' },
+    { v:'templates', l:'Templates' }
+  ]},
+  { label: 'Accounting', icon: Landmark, items: [
+    { v:'accounting', l:'Accounting Ledger' },
+    { v:'tally', l:'Tally XML' },
+    { v:'invoices', l:'Invoices' },
+    { v:'agreements', l:'Agreements' }
+  ]},
+  { label: 'Partners & Comms', icon: ScrollText, items: [
+    { v:'dsc', l:'DSC Partner' },
+    { v:'whatsapp', l:'WhatsApp' }
+  ]},
+  { label: 'System', icon: Settings2, items: [
+    { v:'platform', l:'Platform B2B/B2C' },
+    { v:'users', l:'Users' },
+    { v:'roles', l:'Roles' },
+    { v:'settings', l:'Settings' }
+  ]}
+]
+
+const TAB_LABELS = Object.fromEntries(TAB_GROUPS.flatMap(g => g.items.map(i => [i.v, i.l])))
+const ALL_TAB_VALUES = TAB_GROUPS.flatMap(g => g.items.map(i => i.v))
+
+function AdminLeftSidebar({ tab, setTab }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      {/* Mobile toggle */}
+      <button onClick={()=>setOpen(!open)} className="lg:hidden fixed top-3 left-3 z-50 bg-white border rounded-md p-2 shadow">
+        {open ? <ChevronRight className="w-4 h-4 rotate-180"/> : <ChevronRight className="w-4 h-4"/>}
+      </button>
+      <aside className={`${open ? 'fixed inset-y-0 left-0 z-40 translate-x-0' : 'fixed inset-y-0 left-0 z-40 -translate-x-full'} lg:translate-x-0 lg:static transition-transform w-64 shrink-0 bg-white border-r shadow-sm h-screen sticky top-0 overflow-y-auto`}>
+        <div className="p-3 border-b flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-2">
+            <img src="https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png" alt="Dhangro" className="h-9 w-auto"/>
+          </Link>
+          <Badge variant="outline" className="border-blue-500 text-blue-700 font-bold text-[10px]">SUPER ADMIN</Badge>
+        </div>
+        <nav className="p-2 space-y-3 pb-8">
+          {TAB_GROUPS.map(group => {
+            const Icon = group.icon
+            return (
+              <div key={group.label}>
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-500 px-2 py-1 tracking-wider">
+                  <Icon className="w-3 h-3"/>{group.label}
+                </div>
+                <div className="space-y-0.5">
+                  {group.items.map(it => {
+                    const active = tab === it.v
+                    return (
+                      <button
+                        key={it.v}
+                        onClick={()=>{ setTab(it.v); setOpen(false) }}
+                        className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition ${active ? 'bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-semibold shadow-sm' : 'text-slate-700 hover:bg-slate-100'}`}
+                      >
+                        {it.l}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </nav>
+      </aside>
+      {open && <div onClick={()=>setOpen(false)} className="lg:hidden fixed inset-0 bg-black/40 z-30"/>}
+    </>
+  )
+}
+
+function AdminRightSidebar({ user, onLogout, onNavigate }) {
+  return (
+    <aside className="hidden md:flex w-20 shrink-0 bg-white border-l h-screen sticky top-0 flex-col items-center py-3 gap-1">
+      <div className="w-full px-2">
+        <NotifBell onNavigate={()=>onNavigate('leads')}/>
+      </div>
+      <div className="w-full border-t my-1"/>
+      <div className="w-full px-2 space-y-1">
+        <Link href="/" target="_blank"><RightBtn icon={Home} label="Home" onClick={()=>{}} color="text-emerald-600"/></Link>
+        <Link href="/handoff" target="_blank"><RightBtn icon={FileText} label="Handoff" onClick={()=>{}} color="text-blue-600"/></Link>
+        <RightBtn icon={RefreshCw} label="Refresh" onClick={()=>window.location.reload()} color="text-orange-600"/>
+        <RightBtn icon={ShieldCheck} label="Audit" onClick={()=>onNavigate('audit')} color="text-violet-600"/>
+        <RightBtn icon={GraduationCap} label="Academy" onClick={()=>onNavigate('academy')} color="text-pink-600"/>
+        <RightBtn icon={Package} label="Software" onClick={()=>onNavigate('software')} color="text-teal-600"/>
+        <div className="border-t my-1"/>
+        <RightBtn icon={LogOut} label="Logout" onClick={onLogout} color="text-red-600"/>
+      </div>
+    </aside>
+  )
+}
+
+function RightBtn({ icon:Icon, label, onClick, color='text-slate-700' }) {
+  return (
+    <button onClick={onClick} title={label} className="flex flex-col items-center gap-1 w-full py-2 rounded-md hover:bg-slate-100 group">
+      <Icon className={`w-5 h-5 ${color} group-hover:scale-110 transition`}/>
+      <span className="text-[10px] font-medium text-slate-600">{label}</span>
+    </button>
+  )
+}
+
+function NotifBell({ onNavigate }) {
+  const [count, setCount] = useState(0)
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState([])
+
+  const loadNotifs = async () => {
+    try {
+      const leads = await api('/leads').catch(()=>[])
+      const newLeads = (leads||[]).filter(l => l.status === 'new').slice(0, 8)
+      setItems(newLeads)
+      setCount(newLeads.length)
+    } catch {}
+  }
+  useEffect(() => {
+    loadNotifs()
+    const t = setInterval(loadNotifs, 30000)
+    return () => clearInterval(t)
+  }, [])
+
+  return (
+    <div className="relative">
+      <button onClick={()=>setOpen(!open)} className="flex flex-col items-center gap-1 w-full py-2 rounded-md hover:bg-slate-100 relative">
+        <Bell className={`w-5 h-5 ${count>0 ? 'text-orange-500 animate-pulse' : 'text-slate-500'}`}/>
+        {count > 0 && <span className="absolute top-1 right-2 min-w-[16px] h-4 text-[9px] font-bold bg-red-500 text-white rounded-full flex items-center justify-center px-1">{count}</span>}
+        <span className="text-[10px] font-medium text-slate-600">Alerts</span>
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-1 w-72 bg-white border rounded-lg shadow-lg z-50">
+          <div className="p-2 border-b flex items-center justify-between">
+            <div className="font-bold text-sm">New Enquiries ({count})</div>
+            <button onClick={()=>setOpen(false)} className="text-xs text-muted-foreground">Close</button>
+          </div>
+          <div className="max-h-72 overflow-y-auto">
+            {items.length === 0 && <div className="p-4 text-xs text-muted-foreground text-center">Koi naya lead nahi</div>}
+            {items.map(l => (
+              <button key={l.id} onClick={()=>{ setOpen(false); onNavigate() }} className="w-full text-left p-2 hover:bg-slate-50 border-b">
+                <div className="font-semibold text-sm">{l.name}</div>
+                <div className="text-[10px] text-muted-foreground">{l.mobile} • {l.serviceInterest || 'General'} • {l.source}</div>
+              </button>
+            ))}
+          </div>
+          <button onClick={()=>{ setOpen(false); onNavigate() }} className="w-full py-2 text-xs font-semibold text-blue-600 hover:bg-slate-50 border-t">View all leads →</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 
 function Row({ label, children }) { return (<div className="grid grid-cols-3 gap-3 items-center"><Label className="col-span-1">{label}</Label><div className="col-span-2">{children}</div></div>) }
 
@@ -111,73 +290,50 @@ function Admin() {
   if (!user) return null
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b sticky top-0 z-40">
-        <div className="container mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2">
-              <img src="https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png" alt="Dhangro" className="h-10 w-auto"/>
-              <Badge variant="outline" className="border-blue-500 text-blue-700 font-bold">SUPER ADMIN</Badge>
-            </Link>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="text-sm hidden sm:block">{user.name} <Badge variant="secondary">{user.role}</Badge></div>
-            <Button variant="outline" size="sm" onClick={logout}><LogOut className="w-4 h-4 mr-1"/>Logout</Button>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-slate-50 flex">
+      {/* LEFT SIDEBAR - grouped navigation */}
+      <AdminLeftSidebar tab={tab} setTab={setTab}/>
 
-      <div className="container mx-auto px-4 py-6">
-        <Tabs value={tab} onValueChange={setTab}>
-          <div className="overflow-x-auto">
-            <TabsList className="w-max">
-              <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
-              <TabsTrigger value="platform">Platform B2B/B2C</TabsTrigger>
-              <TabsTrigger value="loan-offer">Loan Offer Link</TabsTrigger>
-              <TabsTrigger value="gromo">GroMo/IndiaSales</TabsTrigger>
-              <TabsTrigger value="eko">Eko Fintech</TabsTrigger>
-              <TabsTrigger value="dsc">DSC / PentaSign</TabsTrigger>
-              <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
-              <TabsTrigger value="loan-products">Loan Products</TabsTrigger>
-              <TabsTrigger value="loan-leads">Loan CRM</TabsTrigger>
-              <TabsTrigger value="accounting">Accounting</TabsTrigger>
-              <TabsTrigger value="tally">Tally XML</TabsTrigger>
-              <TabsTrigger value="invoices">Invoices</TabsTrigger>
-              <TabsTrigger value="agreements">Agreements</TabsTrigger>
-              <TabsTrigger value="advreports">Advanced Reports</TabsTrigger>
-              <TabsTrigger value="reports">CSV Exports</TabsTrigger>
-              <TabsTrigger value="services">Services</TabsTrigger>
-              <TabsTrigger value="categories">Categories</TabsTrigger>
-              <TabsTrigger value="menus">Menus</TabsTrigger>
-              <TabsTrigger value="pages">Pages</TabsTrigger>
-              <TabsTrigger value="leads">Leads (CRM)</TabsTrigger>
-              <TabsTrigger value="insurance-apps">Insurance Apps</TabsTrigger>
-              <TabsTrigger value="webinars">Webinars</TabsTrigger>
-              <TabsTrigger value="webinar-reminders">Reminders</TabsTrigger>
-              <TabsTrigger value="templates">Templates</TabsTrigger>
-              <TabsTrigger value="users">Users</TabsTrigger>
-              <TabsTrigger value="roles">Roles</TabsTrigger>
-              <TabsTrigger value="settings">Settings</TabsTrigger>
-              <TabsTrigger value="audit">Audit Logs</TabsTrigger>
-              <TabsTrigger value="fb-logs">FB Webhook Logs</TabsTrigger>
+      {/* CENTER MAIN CONTENT */}
+      <main className="flex-1 min-w-0">
+        <header className="bg-white border-b sticky top-0 z-30">
+          <div className="px-4 md:px-6 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Link href="/" className="flex items-center gap-2 shrink-0 lg:hidden">
+                <img src="https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png" alt="Dhangro" className="h-8 w-auto"/>
+              </Link>
+              <Badge variant="outline" className="border-blue-500 text-blue-700 font-bold hidden sm:inline-flex">SUPER ADMIN</Badge>
+              <div className="text-sm font-semibold text-slate-700 truncate">{TAB_LABELS[tab] || 'Dashboard'}</div>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="text-xs md:text-sm hidden md:block truncate max-w-[180px]">{user.name} <Badge variant="secondary" className="ml-1">{user.role}</Badge></div>
+            </div>
+          </div>
+        </header>
+
+        <div className="px-4 md:px-6 py-6">
+          <Tabs value={tab} onValueChange={setTab}>
+            {/* TabsList is intentionally hidden - navigation happens via sidebar */}
+            <TabsList className="hidden">
+              {ALL_TAB_VALUES.map(v => <TabsTrigger key={v} value={v}>{v}</TabsTrigger>)}
             </TabsList>
-          </div>
 
-          <TabsContent value="dashboard" className="mt-4">
+          <TabsContent value="dashboard" className="mt-0">
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
               {[
-                { label:'Services', value: stats?.services, color:'from-violet-500 to-fuchsia-500' },
-                { label:'Leads', value: stats?.leads, color:'from-blue-500 to-cyan-500' },
-                { label:'Webinars', value: stats?.webinars, color:'from-pink-500 to-rose-500' },
-                { label:'Registrations', value: stats?.registrations, color:'from-emerald-500 to-teal-500' },
-                { label:'Users', value: stats?.users, color:'from-amber-500 to-orange-500' },
-                { label:'FB Logs', value: stats?.fbLogs, color:'from-indigo-500 to-blue-500' }
+                { label:'Services', value: stats?.services, color:'from-violet-500 to-fuchsia-500', tab:'services' },
+                { label:'Leads', value: stats?.leads, color:'from-blue-500 to-cyan-500', tab:'leads' },
+                { label:'Webinars', value: stats?.webinars, color:'from-pink-500 to-rose-500', tab:'webinars' },
+                { label:'Registrations', value: stats?.registrations, color:'from-emerald-500 to-teal-500', tab:'webinars' },
+                { label:'Users', value: stats?.users, color:'from-amber-500 to-orange-500', tab:'users' },
+                { label:'FB Logs', value: stats?.fbLogs, color:'from-indigo-500 to-blue-500', tab:'fb-logs' }
               ].map(s => (
-                <Card key={s.label} className="overflow-hidden">
+                <Card key={s.label} className="overflow-hidden cursor-pointer hover:shadow-lg hover:-translate-y-0.5 transition" onClick={()=>setTab(s.tab)}>
                   <div className={`h-1 bg-gradient-to-r ${s.color}`}></div>
                   <CardContent className="pt-4">
                     <div className="text-xs text-muted-foreground uppercase">{s.label}</div>
-                    <div className="text-3xl font-black">{s.value ?? '—'}</div>
+                    <div className="text-3xl font-black text-blue-700 hover:underline">{s.value ?? '—'}</div>
+                    <div className="text-[10px] text-muted-foreground mt-1">Click to open →</div>
                   </CardContent>
                 </Card>
               ))}
@@ -331,8 +487,15 @@ function Admin() {
             columns={[{key:'createdAt',label:'When',render:it=><span>{new Date(it.createdAt).toLocaleString()}</span>},{key:'status',label:'Status',render:it=><Badge variant={it.status==='received'?'default':'destructive'}>{it.status}</Badge>},{key:'payload',label:'Payload',render:it=><code className="text-xs">{JSON.stringify(it.payload).slice(0,120)}</code>}]}
             formFields={[]}/></TabsContent>
 
-        </Tabs>
-      </div>
+          <TabsContent value="software" className="mt-4"><SoftwareUploadPanel/></TabsContent>
+          <TabsContent value="academy" className="mt-4"><AcademyUploadPanel/></TabsContent>
+
+          </Tabs>
+        </div>
+      </main>
+
+      {/* RIGHT UTILITY SIDEBAR */}
+      <AdminRightSidebar user={user} onLogout={logout} onNavigate={setTab}/>
     </div>
   )
 }
@@ -424,6 +587,226 @@ function SettingsPanel() {
 }
 
 export default Admin
+
+// ===== Software Uploads Panel =====
+function SoftwareUploadPanel() {
+  const [items, setItems] = useState([])
+  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const empty = { name:'', slug:'', description:'', category:'billing', version:'1.0.0', size:'', platform:'Windows / Web', iconUrl:'💻', coverUrl:'', downloadUrl:'', price:0, isFree:false, active:true, order:99, features:[] }
+  const [form, setForm] = useState(empty)
+  const [featureInput, setFeatureInput] = useState('')
+
+  const load = async () => { try { const r = await api('/software-items'); setItems(r) } catch(e){ toast.error(e.message) } }
+  useEffect(()=>{ load() }, [])
+
+  const openNew = () => { setEditing(null); setForm(empty); setFeatureInput(''); setOpen(true) }
+  const openEdit = (it) => { setEditing(it); setForm({ ...empty, ...it, features: it.features || [] }); setOpen(true) }
+  const save = async () => {
+    try {
+      if (!form.name) return toast.error('Name required')
+      const slug = form.slug || form.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+      const payload = { ...form, slug }
+      if (editing) await api('/software-items/' + editing.id, { method:'PUT', body: payload })
+      else await api('/software-items', { method:'POST', body: payload })
+      toast.success('Software saved'); setOpen(false); load()
+    } catch(e){ toast.error(e.message) }
+  }
+  const del = async (it) => { if (!confirm('Delete this software?')) return; try { await api('/software-items/' + it.id, { method:'DELETE' }); toast.success('Deleted'); load() } catch(e){ toast.error(e.message) } }
+
+  const addFeature = () => { if (!featureInput.trim()) return; setForm({ ...form, features: [...(form.features||[]), featureInput.trim()] }); setFeatureInput('') }
+  const removeFeature = (i) => setForm({ ...form, features: (form.features||[]).filter((_,idx) => idx !== i) })
+
+  return (
+    <Card>
+      <CardHeader className="bg-gradient-to-r from-teal-50 to-emerald-50 flex flex-row items-center justify-between">
+        <div>
+          <CardTitle className="flex items-center gap-2"><Package className="w-5 h-5 text-teal-600"/>Software Uploads <Badge variant="secondary" className="ml-1">{items.length}</Badge></CardTitle>
+          <p className="text-sm text-muted-foreground mt-1">Upload aur manage karein custom software — Tally utility, Taxation Suite, Billing, POS, CRM etc. Yeh public website ke Software section me automatically dikhega.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={load}><RefreshCw className="w-4 h-4"/></Button>
+          <Button size="sm" onClick={openNew} className="bg-gradient-to-r from-teal-500 to-emerald-500 text-white"><Plus className="w-4 h-4 mr-1"/>Upload Software</Button>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-4">
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {items.map(it => (
+            <Card key={it.id} className={`border-2 ${it.active ? 'border-teal-200' : 'border-slate-200 opacity-60'}`}>
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between">
+                  <div className="text-3xl">{it.iconUrl || '💻'}</div>
+                  <div className="flex gap-1">
+                    <Button size="icon" variant="ghost" onClick={()=>openEdit(it)}><Pencil className="w-4 h-4"/></Button>
+                    <Button size="icon" variant="ghost" onClick={()=>del(it)}><Trash2 className="w-4 h-4 text-red-500"/></Button>
+                  </div>
+                </div>
+                <CardTitle className="text-base">{it.name}</CardTitle>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  <Badge variant="secondary" className="text-[10px]">v{it.version}</Badge>
+                  <Badge variant="outline" className="text-[10px]">{it.category}</Badge>
+                  {it.isFree ? <Badge className="bg-emerald-500 text-[10px]">FREE</Badge> : <Badge variant="outline" className="text-[10px]">₹{it.price}</Badge>}
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <p className="text-xs text-muted-foreground line-clamp-2">{it.description}</p>
+                <div className="text-[10px] text-muted-foreground mt-2">{it.platform} • {it.size}</div>
+                {it.downloadUrl && <a href={it.downloadUrl} target="_blank" rel="noreferrer" className="text-xs text-blue-600 underline mt-1 inline-flex items-center gap-1"><Download className="w-3 h-3"/>Preview download</a>}
+              </CardContent>
+            </Card>
+          ))}
+          {items.length === 0 && <div className="col-span-full text-center py-10 text-muted-foreground">Koi software upload nahi hai. "Upload Software" pe click karke shuru karein.</div>}
+        </div>
+      </CardContent>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{editing ? 'Edit Software' : 'Upload New Software'}</DialogTitle></DialogHeader>
+          <div className="grid gap-3 mt-2">
+            <div className="grid md:grid-cols-2 gap-3">
+              <div><Label>Software Name*</Label><Input value={form.name} onChange={e=>setForm({...form, name:e.target.value})} placeholder="e.g. Dhangro Billing Software"/></div>
+              <div><Label>Slug (auto)</Label><Input value={form.slug} onChange={e=>setForm({...form, slug:e.target.value})} placeholder="billing-software"/></div>
+              <div><Label>Category</Label><Select value={form.category} onValueChange={v=>setForm({...form, category:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="billing">Billing</SelectItem><SelectItem value="accounting">Accounting / Tally</SelectItem><SelectItem value="taxation">Taxation</SelectItem><SelectItem value="pos">POS / Retail</SelectItem><SelectItem value="crm">CRM</SelectItem><SelectItem value="erp">ERP</SelectItem><SelectItem value="utility">Utility</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent></Select></div>
+              <div><Label>Version</Label><Input value={form.version} onChange={e=>setForm({...form, version:e.target.value})}/></div>
+              <div><Label>File Size</Label><Input value={form.size} onChange={e=>setForm({...form, size:e.target.value})} placeholder="42 MB"/></div>
+              <div><Label>Platform</Label><Input value={form.platform} onChange={e=>setForm({...form, platform:e.target.value})} placeholder="Windows / Web / Android"/></div>
+              <div><Label>Icon (emoji or URL)</Label><Input value={form.iconUrl} onChange={e=>setForm({...form, iconUrl:e.target.value})}/></div>
+              <div><Label>Cover Image URL</Label><Input value={form.coverUrl} onChange={e=>setForm({...form, coverUrl:e.target.value})}/></div>
+              <div className="md:col-span-2"><Label>Download URL (setup .exe / .apk / .zip link)</Label><Input value={form.downloadUrl} onChange={e=>setForm({...form, downloadUrl:e.target.value})} placeholder="https://.../download/setup.exe"/></div>
+              <div><Label>Price (INR)</Label><Input type="number" value={form.price} onChange={e=>setForm({...form, price: Number(e.target.value)})}/></div>
+              <div><Label>Sort Order</Label><Input type="number" value={form.order} onChange={e=>setForm({...form, order: Number(e.target.value)})}/></div>
+              <div className="flex items-center justify-between p-2 border rounded"><Label>Free Software</Label><Switch checked={!!form.isFree} onCheckedChange={v=>setForm({...form, isFree:v})}/></div>
+              <div className="flex items-center justify-between p-2 border rounded"><Label>Active / Show on Website</Label><Switch checked={!!form.active} onCheckedChange={v=>setForm({...form, active:v})}/></div>
+            </div>
+            <div><Label>Description</Label><Textarea rows={3} value={form.description} onChange={e=>setForm({...form, description:e.target.value})}/></div>
+            <div>
+              <Label>Features / Highlights</Label>
+              <div className="flex gap-2 mt-1"><Input value={featureInput} onChange={e=>setFeatureInput(e.target.value)} placeholder="e.g. GST Invoicing" onKeyDown={e=>{ if(e.key==='Enter'){ e.preventDefault(); addFeature() } }}/><Button type="button" size="sm" onClick={addFeature}><Plus className="w-4 h-4"/></Button></div>
+              <div className="flex flex-wrap gap-1 mt-2">
+                {(form.features||[]).map((f,i) => (
+                  <Badge key={i} variant="secondary" className="cursor-pointer" onClick={()=>removeFeature(i)}>{f} ×</Badge>
+                ))}
+              </div>
+            </div>
+            <Button onClick={save} className="bg-gradient-to-r from-teal-500 to-emerald-500 text-white"><Save className="w-4 h-4 mr-1"/>Save Software</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  )
+}
+
+// ===== Academy Content Panel =====
+function AcademyUploadPanel() {
+  const [items, setItems] = useState([])
+  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const empty = { title:'', slug:'', description:'', contentType:'video', category:'onboarding', level:'Beginner', duration:'', videoUrl:'', thumbnailUrl:'', resourceUrl:'', instructor:'', price:0, isFree:true, active:true, order:99, tags:[] }
+  const [form, setForm] = useState(empty)
+  const [tagInput, setTagInput] = useState('')
+
+  const load = async () => { try { const r = await api('/academy-items'); setItems(r) } catch(e){ toast.error(e.message) } }
+  useEffect(()=>{ load() }, [])
+
+  const openNew = () => { setEditing(null); setForm(empty); setTagInput(''); setOpen(true) }
+  const openEdit = (it) => { setEditing(it); setForm({ ...empty, ...it, tags: it.tags || [] }); setOpen(true) }
+  const save = async () => {
+    try {
+      if (!form.title) return toast.error('Title required')
+      const slug = form.slug || form.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+      const payload = { ...form, slug }
+      if (editing) await api('/academy-items/' + editing.id, { method:'PUT', body: payload })
+      else await api('/academy-items', { method:'POST', body: payload })
+      toast.success('Academy content saved'); setOpen(false); load()
+    } catch(e){ toast.error(e.message) }
+  }
+  const del = async (it) => { if (!confirm('Delete this content?')) return; try { await api('/academy-items/' + it.id, { method:'DELETE' }); toast.success('Deleted'); load() } catch(e){ toast.error(e.message) } }
+
+  const addTag = () => { if (!tagInput.trim()) return; setForm({ ...form, tags: [...(form.tags||[]), tagInput.trim()] }); setTagInput('') }
+  const removeTag = (i) => setForm({ ...form, tags: (form.tags||[]).filter((_,idx) => idx !== i) })
+
+  const ctIcon = (t) => t === 'video' ? '🎥' : t === 'pdf' ? '📄' : t === 'course' ? '🎓' : t === 'article' ? '📰' : '📚'
+
+  return (
+    <Card>
+      <CardHeader className="bg-gradient-to-r from-pink-50 to-orange-50 flex flex-row items-center justify-between">
+        <div>
+          <CardTitle className="flex items-center gap-2"><GraduationCap className="w-5 h-5 text-pink-600"/>Academy Content <Badge variant="secondary" className="ml-1">{items.length}</Badge></CardTitle>
+          <p className="text-sm text-muted-foreground mt-1">Training videos, courses, PDF handbooks aur knowledge articles upload karein. Sab public Academy section me dikhega.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={load}><RefreshCw className="w-4 h-4"/></Button>
+          <Button size="sm" onClick={openNew} className="bg-gradient-to-r from-pink-500 to-orange-500 text-white"><Plus className="w-4 h-4 mr-1"/>Add Content</Button>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-4">
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {items.map(it => (
+            <Card key={it.id} className={`border-2 ${it.active ? 'border-pink-200' : 'border-slate-200 opacity-60'}`}>
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between">
+                  <div className="text-3xl">{ctIcon(it.contentType)}</div>
+                  <div className="flex gap-1">
+                    <Button size="icon" variant="ghost" onClick={()=>openEdit(it)}><Pencil className="w-4 h-4"/></Button>
+                    <Button size="icon" variant="ghost" onClick={()=>del(it)}><Trash2 className="w-4 h-4 text-red-500"/></Button>
+                  </div>
+                </div>
+                <CardTitle className="text-base">{it.title}</CardTitle>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  <Badge variant="secondary" className="text-[10px] capitalize">{it.contentType}</Badge>
+                  <Badge variant="outline" className="text-[10px]">{it.level}</Badge>
+                  {it.duration && <Badge variant="outline" className="text-[10px]">{it.duration}</Badge>}
+                  {it.isFree ? <Badge className="bg-emerald-500 text-[10px]">FREE</Badge> : <Badge className="bg-orange-500 text-[10px]">₹{it.price}</Badge>}
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <p className="text-xs text-muted-foreground line-clamp-2">{it.description}</p>
+                <div className="text-[10px] text-muted-foreground mt-2">By {it.instructor || 'Team Dhangro'} • {it.category}</div>
+                {it.videoUrl && <a href={it.videoUrl} target="_blank" rel="noreferrer" className="text-xs text-blue-600 underline mt-1 inline-flex items-center gap-1"><ExternalLink className="w-3 h-3"/>Preview</a>}
+              </CardContent>
+            </Card>
+          ))}
+          {items.length === 0 && <div className="col-span-full text-center py-10 text-muted-foreground">Koi content nahi hai. "Add Content" pe click karke video/course/PDF add karein.</div>}
+        </div>
+      </CardContent>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{editing ? 'Edit Academy Content' : 'Add New Academy Content'}</DialogTitle></DialogHeader>
+          <div className="grid gap-3 mt-2">
+            <div className="grid md:grid-cols-2 gap-3">
+              <div className="md:col-span-2"><Label>Title*</Label><Input value={form.title} onChange={e=>setForm({...form, title:e.target.value})} placeholder="e.g. How to Sell Personal Loans"/></div>
+              <div><Label>Slug (auto)</Label><Input value={form.slug} onChange={e=>setForm({...form, slug:e.target.value})}/></div>
+              <div><Label>Content Type</Label><Select value={form.contentType} onValueChange={v=>setForm({...form, contentType:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="video">Video / Training</SelectItem><SelectItem value="course">Multi-module Course</SelectItem><SelectItem value="pdf">PDF / Handbook</SelectItem><SelectItem value="article">Article / Knowledge Base</SelectItem><SelectItem value="webinar">Webinar Replay</SelectItem></SelectContent></Select></div>
+              <div><Label>Category</Label><Select value={form.category} onValueChange={v=>setForm({...form, category:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="onboarding">Onboarding</SelectItem><SelectItem value="fintech">Fintech</SelectItem><SelectItem value="loans">Loans</SelectItem><SelectItem value="insurance">Insurance</SelectItem><SelectItem value="taxation">Taxation</SelectItem><SelectItem value="marketing">Marketing / Sales</SelectItem><SelectItem value="knowledge">Knowledge Base</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent></Select></div>
+              <div><Label>Level</Label><Select value={form.level} onValueChange={v=>setForm({...form, level:v})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="Beginner">Beginner</SelectItem><SelectItem value="Intermediate">Intermediate</SelectItem><SelectItem value="Advanced">Advanced</SelectItem><SelectItem value="All">All Levels</SelectItem></SelectContent></Select></div>
+              <div><Label>Duration</Label><Input value={form.duration} onChange={e=>setForm({...form, duration:e.target.value})} placeholder="e.g. 18 min / 4 hrs"/></div>
+              <div className="md:col-span-2"><Label>Video URL (YouTube embed / direct mp4)</Label><Input value={form.videoUrl} onChange={e=>setForm({...form, videoUrl:e.target.value})} placeholder="https://www.youtube.com/embed/XXXX"/></div>
+              <div><Label>Thumbnail URL</Label><Input value={form.thumbnailUrl} onChange={e=>setForm({...form, thumbnailUrl:e.target.value})}/></div>
+              <div><Label>Resource / PDF URL</Label><Input value={form.resourceUrl} onChange={e=>setForm({...form, resourceUrl:e.target.value})}/></div>
+              <div><Label>Instructor / Author</Label><Input value={form.instructor} onChange={e=>setForm({...form, instructor:e.target.value})}/></div>
+              <div><Label>Price (INR)</Label><Input type="number" value={form.price} onChange={e=>setForm({...form, price: Number(e.target.value)})}/></div>
+              <div><Label>Sort Order</Label><Input type="number" value={form.order} onChange={e=>setForm({...form, order: Number(e.target.value)})}/></div>
+              <div className="flex items-center justify-between p-2 border rounded"><Label>Free for all</Label><Switch checked={!!form.isFree} onCheckedChange={v=>setForm({...form, isFree:v})}/></div>
+              <div className="flex items-center justify-between p-2 border rounded"><Label>Active / Show on Website</Label><Switch checked={!!form.active} onCheckedChange={v=>setForm({...form, active:v})}/></div>
+            </div>
+            <div><Label>Description</Label><Textarea rows={3} value={form.description} onChange={e=>setForm({...form, description:e.target.value})}/></div>
+            <div>
+              <Label>Tags</Label>
+              <div className="flex gap-2 mt-1"><Input value={tagInput} onChange={e=>setTagInput(e.target.value)} placeholder="e.g. loans, sales" onKeyDown={e=>{ if(e.key==='Enter'){ e.preventDefault(); addTag() } }}/><Button type="button" size="sm" onClick={addTag}><Plus className="w-4 h-4"/></Button></div>
+              <div className="flex flex-wrap gap-1 mt-2">
+                {(form.tags||[]).map((t,i) => <Badge key={i} variant="secondary" className="cursor-pointer" onClick={()=>removeTag(i)}>{t} ×</Badge>)}
+              </div>
+            </div>
+            <Button onClick={save} className="bg-gradient-to-r from-pink-500 to-orange-500 text-white"><Save className="w-4 h-4 mr-1"/>Save Content</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  )
+}
+
+
 
 function PlatformPanel() {
   const [plat, setPlat] = useState({ b2bRegistrationEnabled:true, b2cRegistrationEnabled:true, b2bRegistrationFee:{retailer:499,distributor:4999,whitelabel:49999}, b2cRegistrationFee:0, kycRequired:{retailer:true,distributor:true,whitelabel:true,advisor:true,customer:false}, walletEnabledFor:['retailer','distributor','whitelabel'], commissionEnabledFor:['retailer','distributor','whitelabel'], publicSiteEnabled:true, allowB2BSelfSignup:true, allowB2CSelfSignup:true, paymentGateway:{provider:'',keyId:'',keySecret:'',enabled:false} })

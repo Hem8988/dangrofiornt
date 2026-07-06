@@ -215,6 +215,33 @@ async function ensureSeed(db) {
   await db.collection('auditLogs').createIndex({ createdAt: -1 }).catch(()=>{})
   await db.collection('sessions').createIndex({ token: 1 }).catch(()=>{})
 
+  // ===== Seed Software Items (custom software downloads) =====
+  const swCol = db.collection('softwareItems')
+  if (await swCol.countDocuments() === 0) {
+    const now = new Date()
+    await swCol.insertMany([
+      { id: uuidv4(), name: 'Dhangro Billing Software', slug: 'billing-software', description: 'GST-ready billing software with invoicing, inventory, and reporting. Perfect for retailers.', category: 'billing', version: '2.1.0', size: '42 MB', platform: 'Windows / Web', iconUrl: '🧮', coverUrl: '', downloadUrl: '', price: 4999, isFree: false, active: true, order: 1, features: ['GST Invoicing','Inventory Management','Barcode Support','Multi-user Access','Cloud Backup'], createdAt: now },
+      { id: uuidv4(), name: 'Dhangro Tally Utility', slug: 'tally-utility', description: 'Import/export utility for Tally with XML converter. Simplifies bulk accounting entries.', category: 'accounting', version: '1.4.2', size: '18 MB', platform: 'Windows', iconUrl: '📊', coverUrl: '', downloadUrl: '', price: 0, isFree: true, active: true, order: 2, features: ['Tally XML Export','Bulk Voucher Import','GST Ledger Mapping','Voucher Validation'], createdAt: now },
+      { id: uuidv4(), name: 'Dhangro Taxation Suite', slug: 'taxation-suite', description: 'Complete taxation practitioner suite: ITR filing, GST filing, TDS returns, and computation.', category: 'taxation', version: '3.0.0', size: '76 MB', platform: 'Windows / Web', iconUrl: '🧾', coverUrl: '', downloadUrl: '', price: 7999, isFree: false, active: true, order: 3, features: ['ITR-1 to ITR-7','GSTR-1/3B/9 Filing','TDS/TCS Returns','Client Manager','e-Sign Integration'], createdAt: now },
+      { id: uuidv4(), name: 'Dhangro Retail POS', slug: 'retail-pos', description: 'Point-of-sale for retail shops. Barcode scanner, thermal printer, and customer loyalty.', category: 'pos', version: '2.5.1', size: '55 MB', platform: 'Windows / Android', iconUrl: '🛒', coverUrl: '', downloadUrl: '', price: 5999, isFree: false, active: true, order: 4, features: ['Barcode POS','Thermal Printing','Loyalty Program','Offline Mode'], createdAt: now },
+      { id: uuidv4(), name: 'Dhangro CRM', slug: 'crm-software', description: 'Sales CRM with WhatsApp/SMS integration, follow-up reminders and lead scoring.', category: 'crm', version: '1.9.0', size: '28 MB', platform: 'Web / PWA', iconUrl: '📇', coverUrl: '', downloadUrl: '', price: 2999, isFree: false, active: true, order: 5, features: ['Lead Pipeline','WhatsApp/SMS','Follow-up Reminders','Reports'], createdAt: now }
+    ])
+  }
+
+  // ===== Seed Academy Items (knowledge & training videos) =====
+  const acCol = db.collection('academyItems')
+  if (await acCol.countDocuments() === 0) {
+    const now = new Date()
+    await acCol.insertMany([
+      { id: uuidv4(), title: 'Advisor Onboarding – Complete Walkthrough', slug: 'advisor-onboarding', description: 'Step-by-step onboarding guide: KYC, wallet, first service activation.', contentType: 'video', category: 'onboarding', level: 'Beginner', duration: '18 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 1, tags: ['starter','kyc','onboarding'], createdAt: now },
+      { id: uuidv4(), title: 'How to Sell Personal Loans Effectively', slug: 'sell-personal-loans', description: 'Practical script, objection handling and lead generation tips for personal loans.', contentType: 'video', category: 'loans', level: 'Intermediate', duration: '32 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'Sales Coach', price: 0, isFree: true, active: true, order: 2, tags: ['loans','sales','scripts'], createdAt: now },
+      { id: uuidv4(), title: 'GST Filing – Beginner to Pro', slug: 'gst-filing-course', description: 'Learn GSTR-1, GSTR-3B, GSTR-9 with hands-on practical examples.', contentType: 'course', category: 'taxation', level: 'Advanced', duration: '4 hrs', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'CA Amit Sharma', price: 2499, isFree: false, active: true, order: 3, tags: ['gst','taxation','course'], createdAt: now },
+      { id: uuidv4(), title: 'Insurance Advisor Success Blueprint', slug: 'insurance-blueprint', description: 'Product knowledge, need analysis, closing techniques for life & general insurance.', contentType: 'video', category: 'insurance', level: 'Intermediate', duration: '45 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'IRDA Trainer', price: 0, isFree: true, active: true, order: 4, tags: ['insurance','sales'], createdAt: now },
+      { id: uuidv4(), title: 'Product Knowledge Handbook (PDF)', slug: 'product-handbook', description: 'Downloadable PDF – complete product catalogue with commission structure.', contentType: 'pdf', category: 'knowledge', level: 'All', duration: 'Read', videoUrl: '', thumbnailUrl: '', resourceUrl: '', instructor: 'Team Dhangro', price: 0, isFree: true, active: true, order: 5, tags: ['handbook','pdf'], createdAt: now },
+      { id: uuidv4(), title: 'Digital Marketing for Local Partners', slug: 'digital-marketing', description: 'Facebook, WhatsApp, Google My Business – get local leads at low cost.', contentType: 'video', category: 'marketing', level: 'Beginner', duration: '26 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ', thumbnailUrl: '', resourceUrl: '', instructor: 'Marketing Coach', price: 0, isFree: true, active: true, order: 6, tags: ['marketing','digital','leads'], createdAt: now }
+    ])
+  }
+
   // Branding upgrade (idempotent) - blue/green/orange like the logo
   const brand = {
     appName: 'Dhangro',
@@ -909,6 +936,14 @@ async function handleRoute(request, { params }) {
       const list = await db.collection('loanProducts').find({ active: true }).sort({ createdAt: 1 }).toArray()
       return j(list.map(p => ({ id:p.id, name:p.name, code:p.code, productType:p.productType, minAmount:p.minAmount||0, maxAmount:p.maxAmount||0, b2cVisible:!!p.b2cVisible, b2bVisible: p.b2bVisible !== false })))
     }
+    if (route === '/public/software-items' && method === 'GET') {
+      const list = await db.collection('softwareItems').find({ active: { $ne: false } }).sort({ order: 1, createdAt: -1 }).toArray()
+      return j(list.map(s => ({ id:s.id, name:s.name, slug:s.slug, description:s.description, category:s.category, version:s.version, size:s.size, platform:s.platform, iconUrl:s.iconUrl, coverUrl:s.coverUrl, downloadUrl:s.downloadUrl, price:s.price||0, isFree: !!s.isFree, features:s.features||[], order:s.order||0 })))
+    }
+    if (route === '/public/academy-items' && method === 'GET') {
+      const list = await db.collection('academyItems').find({ active: { $ne: false } }).sort({ order: 1, createdAt: -1 }).toArray()
+      return j(list.map(a => ({ id:a.id, title:a.title, slug:a.slug, description:a.description, contentType:a.contentType, category:a.category, level:a.level, duration:a.duration, videoUrl:a.videoUrl, thumbnailUrl:a.thumbnailUrl, resourceUrl:a.resourceUrl, instructor:a.instructor, price:a.price||0, isFree: a.isFree !== false, tags:a.tags||[], order:a.order||0 })))
+    }
     if (route === '/public/dsc-config' && method === 'GET') {
       const s = await db.collection('settings').findOne({ key:'dsc' })
       const v = s?.value || {}
@@ -1015,7 +1050,9 @@ async function handleRoute(request, { params }) {
       '/eko-transactions': 'ekoTransactions',
       '/eko-logs': 'ekoApiLogs',
       '/dsc-applications': 'dscApplications',
-      '/wa-logs': 'waLogs'
+      '/wa-logs': 'waLogs',
+      '/software-items': 'softwareItems',
+      '/academy-items': 'academyItems'
     }
     // /:key list & create
     for (const [rt, col] of Object.entries(collectionRoutes)) {

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
-import { Menu, X, Download, Phone, Mail, MapPin, Sparkles, ArrowRight, ShieldCheck, Zap, Users, TrendingUp, Award, CheckCircle2 } from 'lucide-react'
+import { Menu, X, Download, Phone, Mail, MapPin, Sparkles, ArrowRight, ShieldCheck, Zap, Users, TrendingUp, Award, CheckCircle2, PlayCircle, FileDown, GraduationCap, Package } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 
@@ -20,6 +20,8 @@ const Home = () => {
   const [services, setServices] = useState([])
   const [webinars, setWebinars] = useState([])
   const [loanOffer, setLoanOffer] = useState(null)
+  const [softwareItems, setSoftwareItems] = useState([])
+  const [academyItems, setAcademyItems] = useState([])
   const [app, setApp] = useState({ appName: 'Dhangro', tagline: 'Grow Together, Digitally', logo: LOGO_FALLBACK, poweredBy: 'Lakshya Tax Consultancy Services India Private Limited' })
   const [openMenu, setOpenMenu] = useState(false)
   const [installEvt, setInstallEvt] = useState(null)
@@ -27,6 +29,7 @@ const Home = () => {
   const [joinOpen, setJoinOpen] = useState(false)
   const [lead, setLead] = useState({ name:'', mobile:'', email:'', city:'', serviceInterest:'' })
   const [webinarSelected, setWebinarSelected] = useState(null)
+  const [activePlay, setActivePlay] = useState(null)
 
   useEffect(() => {
     Promise.all([
@@ -35,8 +38,10 @@ const Home = () => {
       api('/public/services-all').catch(()=>[]),
       api('/public/webinars').catch(()=>[]),
       api('/public/app').catch(()=>({})),
-      api('/public/loan-offer').catch(()=>null)
-    ]).then(([m,c,s,w,a,lo]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); if (a && a.appName) setApp({ ...app, ...a, logo: a.logo || LOGO_FALLBACK }); setLoanOffer(lo) })
+      api('/public/loan-offer').catch(()=>null),
+      api('/public/software-items').catch(()=>[]),
+      api('/public/academy-items').catch(()=>[])
+    ]).then(([m,c,s,w,a,lo,sw,ac]) => { setMenus(m); setCategories(c); setServices(s); setWebinars(w); if (a && a.appName) setApp({ ...app, ...a, logo: a.logo || LOGO_FALLBACK }); setLoanOffer(lo); setSoftwareItems(sw||[]); setAcademyItems(ac||[]) })
     const beforeInstall = (e) => { e.preventDefault(); setInstallEvt(e) }
     window.addEventListener('beforeinstallprompt', beforeInstall)
     return () => window.removeEventListener('beforeinstallprompt', beforeInstall)
@@ -119,25 +124,8 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Loan Best Offer Banner (dynamic from Super Admin) */}
-      {loanOffer?.enabled && loanOffer?.showOnHomepage && loanOffer?.url && (
-        <section className="container mx-auto px-4 -mt-8 relative z-10">
-          <Card className="border-4 border-orange-400 shadow-2xl bg-gradient-to-r from-yellow-50 via-orange-50 to-emerald-50">
-            <CardContent className="p-5 md:p-6">
-              <div className="grid md:grid-cols-[1fr_auto] gap-4 items-center">
-                <div>
-                  <Badge className="bg-gradient-to-r from-orange-500 to-red-500 text-white"><Sparkles className="w-3 h-3 mr-1"/> BEST OFFER LIVE</Badge>
-                  <h3 className="mt-2 text-2xl md:text-3xl font-black text-slate-900">{loanOffer.title}</h3>
-                  <p className="text-sm md:text-base text-slate-700 mt-1">{loanOffer.description}</p>
-                </div>
-                <Button size="lg" onClick={()=>{ if (loanOffer.openInNewTab) window.open(loanOffer.url,'_blank','noopener'); else window.location.href = loanOffer.url }} className="bg-gradient-to-r from-emerald-500 via-orange-500 to-red-500 hover:brightness-110 text-white font-black text-base md:text-lg py-6 px-6 shadow-lg">
-                  {loanOffer.buttonText || 'Check Your Best Loan Offer'} <ArrowRight className="w-5 h-5 ml-1"/>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </section>
-      )}
+      {/* Loan Best Offer Banner removed from homepage per client request.
+          Available only on /loans page — B2B partners earn commission on referrals via their own links. */}
 
       {/* Stats strip */}
       <section className="bg-white border-b">
@@ -187,6 +175,57 @@ const Home = () => {
         </div>
       </section>
 
+      {/* Software Downloads */}
+      {softwareItems.length > 0 && (
+        <section id="software" className="py-16 bg-white">
+          <div className="container mx-auto px-4">
+            <div className="text-center mb-10">
+              <div className="inline-block"><span className="px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-xs font-bold uppercase tracking-wider">Software Suite</span></div>
+              <h2 className="text-3xl md:text-4xl font-black mt-3">Dhangro Software — Tally, Taxation, Billing & More</h2>
+              <p className="text-muted-foreground mt-2">Ready-to-use software for retailers, taxation practitioners & businesses. Download aur turant chalao.</p>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {softwareItems.map(sw => (
+                <Card key={sw.id} className="border-2 border-teal-100 hover:border-teal-400 hover:shadow-xl transition group">
+                  <CardHeader>
+                    <div className="flex items-start justify-between">
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-100 to-emerald-100 grid place-items-center text-3xl">{sw.iconUrl || '💻'}</div>
+                      {sw.isFree ? <Badge className="bg-emerald-500 text-white">FREE</Badge> : <Badge className="bg-orange-500 text-white">₹{sw.price}</Badge>}
+                    </div>
+                    <CardTitle className="mt-3 text-lg">{sw.name}</CardTitle>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      <Badge variant="secondary" className="text-[10px]">v{sw.version}</Badge>
+                      <Badge variant="outline" className="text-[10px] capitalize">{sw.category}</Badge>
+                      <Badge variant="outline" className="text-[10px]">{sw.platform}</Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground line-clamp-2">{sw.description}</p>
+                    {sw.features && sw.features.length > 0 && (
+                      <ul className="mt-3 space-y-1">
+                        {sw.features.slice(0,3).map((f,i) => (
+                          <li key={i} className="flex items-center gap-2 text-xs text-slate-600"><CheckCircle2 className="w-3.5 h-3.5 text-teal-500 shrink-0"/>{f}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-4 flex items-center justify-between gap-2">
+                      <div className="text-xs text-muted-foreground">{sw.size || '—'}</div>
+                      {sw.downloadUrl ? (
+                        <a href={sw.downloadUrl} target="_blank" rel="noreferrer" className="flex-1">
+                          <Button size="sm" className="w-full bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white font-bold"><FileDown className="w-4 h-4 mr-1"/>Download</Button>
+                        </a>
+                      ) : (
+                        <Button size="sm" onClick={()=>{ setLead(l=>({ ...l, serviceInterest: sw.name })); setLeadOpen(true) }} className="flex-1 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-bold">Enquire</Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Become Partner */}
       <section id="partner" className="py-16">
         <div className="container mx-auto px-4">
@@ -220,31 +259,97 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Webinars */}
-      {webinars.length > 0 && (
-        <section id="academy" className="py-16 container mx-auto px-4">
-          <div className="text-center mb-10">
-            <div className="inline-block"><span className="px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold uppercase tracking-wider">Dhangro Academy</span></div>
-            <h2 className="text-3xl md:text-4xl font-black mt-3">Upcoming Free Webinars</h2>
-            <p className="text-muted-foreground mt-2">Register free — auto reminders on WhatsApp / SMS / Email</p>
-          </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {webinars.map(w => (
-              <Card key={w.id} className="border-2 border-emerald-200 hover:border-orange-400 transition">
-                <CardHeader>
-                  <Badge className="w-fit bg-emerald-100 text-emerald-700">{w.platform || 'Zoom'}</Badge>
-                  <CardTitle className="mt-2">{w.title}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground">{w.description}</p>
-                  <div className="mt-3 text-sm"><b>{w.date}</b> • {w.time} • {w.duration || 60} min</div>
-                  <Button className="mt-4 w-full bg-gradient-to-r from-blue-600 to-orange-500 hover:from-blue-700 hover:to-orange-600 text-white font-bold" onClick={()=>openWebinarReg(w)}>Register Free</Button>
-                </CardContent>
-              </Card>
-            ))}
+      {/* Academy - Training Videos, Courses, Webinars */}
+      {(academyItems.length > 0 || webinars.length > 0) && (
+        <section id="academy" className="py-16 bg-gradient-to-b from-orange-50 via-white to-emerald-50">
+          <div className="container mx-auto px-4">
+            <div className="text-center mb-10">
+              <div className="inline-block"><span className="px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold uppercase tracking-wider">Dhangro Academy</span></div>
+              <h2 className="text-3xl md:text-4xl font-black mt-3">Knowledge & Training Hub</h2>
+              <p className="text-muted-foreground mt-2">Sikho, seedho paisa kamao — Videos, courses, PDFs aur live webinars ek jagah.</p>
+            </div>
+
+            {/* Academy items */}
+            {academyItems.length > 0 && (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5 mb-10">
+                {academyItems.map(a => (
+                  <Card key={a.id} className="border-2 border-pink-100 hover:border-orange-400 hover:shadow-xl transition overflow-hidden">
+                    <div className="relative aspect-video bg-gradient-to-br from-pink-100 via-orange-100 to-yellow-100 grid place-items-center">
+                      {a.thumbnailUrl ? (
+                        <img src={a.thumbnailUrl} alt={a.title} className="w-full h-full object-cover"/>
+                      ) : (
+                        <div className="text-6xl">{a.contentType==='video'?'🎥':a.contentType==='pdf'?'📄':a.contentType==='course'?'🎓':'📚'}</div>
+                      )}
+                      {a.videoUrl && (
+                        <button onClick={()=>setActivePlay(a)} className="absolute inset-0 bg-black/0 hover:bg-black/40 grid place-items-center group transition">
+                          <PlayCircle className="w-16 h-16 text-white opacity-0 group-hover:opacity-100 transition drop-shadow-lg"/>
+                        </button>
+                      )}
+                      <div className="absolute top-2 left-2 flex gap-1">
+                        <Badge className="bg-white/95 text-slate-700 capitalize text-[10px]">{a.contentType}</Badge>
+                        {a.duration && <Badge className="bg-black/50 text-white text-[10px]">{a.duration}</Badge>}
+                      </div>
+                      {a.isFree && <Badge className="absolute top-2 right-2 bg-emerald-500 text-white text-[10px]">FREE</Badge>}
+                      {!a.isFree && <Badge className="absolute top-2 right-2 bg-orange-500 text-white text-[10px]">₹{a.price}</Badge>}
+                    </div>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base line-clamp-2">{a.title}</CardTitle>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        <Badge variant="outline" className="text-[10px]">{a.level}</Badge>
+                        <Badge variant="outline" className="text-[10px] capitalize">{a.category}</Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="pt-0">
+                      <p className="text-xs text-muted-foreground line-clamp-2">{a.description}</p>
+                      <div className="text-[11px] text-muted-foreground mt-2">By <b>{a.instructor || 'Team Dhangro'}</b></div>
+                      <div className="mt-3 flex gap-2">
+                        {a.videoUrl && <Button size="sm" onClick={()=>setActivePlay(a)} className="flex-1 bg-gradient-to-r from-pink-500 to-orange-500 hover:from-pink-600 hover:to-orange-600 text-white font-bold"><PlayCircle className="w-4 h-4 mr-1"/>Watch</Button>}
+                        {a.resourceUrl && <a href={a.resourceUrl} target="_blank" rel="noreferrer" className="flex-1"><Button size="sm" variant="outline" className="w-full"><FileDown className="w-4 h-4 mr-1"/>Download</Button></a>}
+                        {!a.videoUrl && !a.resourceUrl && <Button size="sm" onClick={()=>{ setLead(l=>({ ...l, serviceInterest: a.title })); setLeadOpen(true) }} className="flex-1 bg-gradient-to-r from-blue-600 to-emerald-500 text-white font-bold">Enroll</Button>}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+
+            {/* Webinars */}
+            {webinars.length > 0 && (
+              <>
+                <h3 className="text-2xl font-black text-center mb-6">🎯 Upcoming Free Webinars</h3>
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {webinars.map(w => (
+                    <Card key={w.id} className="border-2 border-emerald-200 hover:border-orange-400 transition">
+                      <CardHeader>
+                        <Badge className="w-fit bg-emerald-100 text-emerald-700">{w.platform || 'Zoom'}</Badge>
+                        <CardTitle className="mt-2">{w.title}</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm text-muted-foreground">{w.description}</p>
+                        <div className="mt-3 text-sm"><b>{w.date}</b> • {w.time} • {w.duration || 60} min</div>
+                        <Button className="mt-4 w-full bg-gradient-to-r from-blue-600 to-orange-500 hover:from-blue-700 hover:to-orange-600 text-white font-bold" onClick={()=>openWebinarReg(w)}>Register Free</Button>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </section>
       )}
+
+      {/* Video Player Dialog */}
+      <Dialog open={!!activePlay} onOpenChange={(v)=>!v&&setActivePlay(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader><DialogTitle>{activePlay?.title}</DialogTitle></DialogHeader>
+          {activePlay?.videoUrl && (
+            <div className="aspect-video w-full">
+              <iframe src={activePlay.videoUrl} title={activePlay.title} className="w-full h-full rounded-lg" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground mt-2">{activePlay?.description}</p>
+        </DialogContent>
+      </Dialog>
 
       {/* Contact strip */}
       <section id="contact" className="py-14 bg-gradient-to-r from-blue-700 via-emerald-600 to-orange-500 text-white">

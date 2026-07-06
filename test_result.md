@@ -210,6 +210,36 @@ backend:
           agent: "testing"
           comment: "✅ Stats test passed: GET /api/stats returns all expected fields (services, leads, webinars, registrations, users, fbLogs, recentLeads array). Verified counts: 10 services, 3 leads, 1 webinar."
 
+  - task: "Software Uploads CRUD (/api/software-items + /api/public/software-items)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Generic CRUD via /api/software-items (admin auth). Public endpoint /api/public/software-items returns only active items. Auto-seed inserts 5 software items (Billing/Tally/Taxation/POS/CRM)."
+        - working: true
+          agent: "testing"
+          comment: "✅ All 8 software items tests passed: Auth check returns 401 without token, GET /api/software-items returns 5 seeded items (Billing, Tally, Taxation, POS, CRM), POST creates new item with id, PUT updates price successfully, DELETE removes item, GET /api/public/software-items returns 5 active items with correct fields (id, name, slug, description, category, version, size, platform, iconUrl, downloadUrl, price, isFree, features, order), active filtering test confirms inactive items are excluded from public endpoint."
+
+  - task: "Academy Content CRUD (/api/academy-items + /api/public/academy-items)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Generic CRUD via /api/academy-items (admin auth). Public endpoint /api/public/academy-items returns only active items. Auto-seed inserts 6 academy items (videos/courses/pdf)."
+        - working: true
+          agent: "testing"
+          comment: "✅ All 4 academy items tests passed: GET /api/academy-items returns 6 seeded items, POST creates new item with id, PUT updates title successfully, DELETE removes item, GET /api/public/academy-items returns 6 active items with correct fields (id, title, slug, description, contentType, category, level, duration, videoUrl, thumbnailUrl, resourceUrl, instructor, price, isFree, tags, order)."
+
 frontend:
   - task: "Colorful public website with dynamic menus/categories/services/webinars + Lead dialog"
     implemented: true
@@ -274,7 +304,7 @@ frontend:
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 1
+  test_sequence: 2
   run_ui: false
 
 test_plan:
@@ -288,3 +318,7 @@ agent_communication:
       message: "Dhangro Step 1 MVP built. Backend is a single catch-all route.js with auto-seed (admin user, categories, services, menus, templates, settings). Test with: 1) POST /api/auth/login using admin@dhangro.com / Admin@12345 to get token, then Bearer on protected routes. 2) GET /api/public/services should return 10 seeded services. 3) POST /api/public/lead with {name,mobile,serviceInterest} - should create lead. 4) Create a webinar via POST /api/webinars (auth), then set facebook.autoWebinarId + autoWebinarEnabled=true via PUT /api/settings/facebook, then POST /api/webhook/facebook with fake FB payload to confirm auto-registration + facebookLeadLogs entry + message queued. 5) GET /api/webhook/facebook?hub.mode=subscribe&hub.verify_token=<from settings>&hub.challenge=123 should return 123. Please test all high-priority tasks."
     - agent: "testing"
       message: "✅ Backend testing complete! All 29 tests passed (7 tasks tested). Auth endpoints working correctly with session tokens. Public endpoints returning correct data. Lead capture with auto webinar registration functioning perfectly. Facebook webhook verification and lead ingestion working with auto-registration. Generic CRUD operations tested successfully. Settings vault working. Stats endpoint returning correct data. No critical issues found. Backend is production-ready."
+    - agent: "main"
+      message: "New feature added: Software Uploads (softwareItems) and Academy Content (academyItems). Backend has generic CRUD via /api/software-items and /api/academy-items (admin auth). Public endpoints /api/public/software-items and /api/public/academy-items return only active items sorted by order/createdAt. Auto-seed inserts 5 software (Billing/Tally/Taxation/POS/CRM) and 6 academy items (video/course/pdf) on first run. Admin UI: LEFT sidebar with grouped navigation + RIGHT utility strip (Alerts, Home, Handoff, Refresh, Audit, Academy, Software, Logout). Two new tabs Software Uploads and Academy Content with full CRUD dialogs. Public homepage now renders Software section with cards + download buttons, and enhanced Academy section with video player dialog. Please verify GET/POST/PUT/DELETE for /software-items and /academy-items with admin auth, and public GET for both."
+    - agent: "testing"
+      message: "✅ Backend testing complete! All 16 tests passed for Software Items and Academy Items. Software Items CRUD: Auth check (401 without token), GET returns 5 seeded items, POST/PUT/DELETE working correctly. Academy Items CRUD: GET returns 6 seeded items, POST/PUT/DELETE working correctly. Public endpoints: Both /api/public/software-items and /api/public/academy-items return only active items with correct field filtering. Active filtering test confirms inactive items are properly excluded. Regression tests: All existing endpoints (/api/public/services-all, /api/public/categories, /api/public/loan-offer) continue to work correctly. No critical issues found. Backend is production-ready."
