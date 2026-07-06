@@ -327,6 +327,63 @@ backend:
           agent: "testing"
           comment: "✅ All regression tests passed: GET /api/public/services-all, /api/public/categories, /api/public/menus, /api/public/loan-offer all working correctly. No breaking changes detected."
 
+  - task: "Partner Registration with GST Calculation"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "POST /api/public/partner-register now calculates GST: baseAmount from plan, gstRate=18, gstAmount=Math.round(baseAmount*18/100), totalAmount=baseAmount+gstAmount. Returns {ok, registrationId, baseAmount, gstRate, gstAmount, totalAmount, amount, planName, paymentInstructions}. Stores in partnerRegistrations collection with all GST fields."
+        - working: true
+          agent: "testing"
+          comment: "✅ All 4 partner registration GST tests passed: Distributor tier (baseAmount=4999, gstRate=18%, gstAmount=900, totalAmount=5899), Whitelabel tier (baseAmount=24999, gstAmount=4500, totalAmount=29499), Retailer tier (baseAmount=999, gstAmount=180, totalAmount=1179). Verified partnerRegistrations collection contains all GST fields (baseAmount, gstRate, gstAmount, totalAmount). Backward compatibility maintained with 'amount' field."
+
+  - task: "Policy Pages Seed & Public Fetch"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Seeded 4 policy pages in ensureSeed: disclaimer, refund-policy, privacy-policy, terms-conditions. Each with id, slug, title, icon, content (HTML), isPolicy:true. Public endpoints: GET /api/public/pages/:slug returns single page, GET /api/public/pages returns array of all pages. 404 for non-existent pages."
+        - working: true
+          agent: "testing"
+          comment: "✅ All 6 policy pages tests passed: GET /api/public/pages/disclaimer returns complete page with 1917 chars content (id, slug='disclaimer', title='Disclaimer', icon, content, isPolicy:true). GET /api/public/pages/refund-policy, /api/public/pages/privacy-policy, /api/public/pages/terms-conditions all working correctly. GET /api/public/pages/non-existent correctly returns 404 with error message. GET /api/public/pages returns array with all 4 policy pages with isPolicy:true."
+
+  - task: "WhatsApp Bulk Send (Admin Required)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "POST /api/whatsapp/bulk-send (admin auth required). Body: {targets:[{name, mobile, refId, meta}], message, module, templateName, mode}. Replaces variables like {name} in message. Returns {ok, summary:{total, success, failed, mode}, results:[{ok, mobile, name, link/status}]}. Logs to waLogs collection. Supports manual mode (generates wa.me links) and api mode. Validates mobile numbers (empty mobile returns ok:false, error:'invalid_mobile')."
+        - working: true
+          agent: "testing"
+          comment: "✅ All 4 WhatsApp bulk send tests passed: Manual mode sends to 2 targets with correct variable replacement ({name} replaced with actual names in wa.me links). Invalid mobile (empty string) correctly returns ok:false, error:'invalid_mobile'. Auth check correctly returns 401 without token. Verified waLogs collection contains 2+ logs from bulk send with module='leads'. Summary returns correct counts (total:2, success:2, failed:0, mode:'manual')."
+
+  - task: "Regression Tests v2 (New Public Endpoints)"
+    implemented: true
+    working: true
+    file: "app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ All 6 regression tests passed: GET /api/public/software-items, /api/public/academy-items, /api/public/partner-plans, /api/public/testimonials, /api/public/contact, /api/public/upcoming-webinar all working correctly. No breaking changes detected."
+
 frontend:
   - task: "Colorful public website with dynamic menus/categories/services/webinars + Lead dialog"
     implemented: true
@@ -391,7 +448,7 @@ frontend:
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 3
+  test_sequence: 4
   run_ui: false
 
 test_plan:
@@ -413,3 +470,7 @@ agent_communication:
       message: "New features added: Software Items v2 reseed (4 Dhangro products), Academy Items v2 reseed (7 portal training videos), Partner Plans (retailer/distributor/whitelabel), Testimonials (6 seeded), Partner Registration public endpoint, Contact Settings (public + admin), Upcoming Webinar Settings (public + admin). All with full CRUD where applicable. Please test all new endpoints comprehensively."
     - agent: "testing"
       message: "✅ Backend testing complete! All 26 tests passed. Software Items v2: Exactly 4 items (Ledgra, DPR, Balance Sheet, CMA) - old items removed. Academy Items v2: Exactly 7 portal training items - old items removed. Partner Plans: Public GET returns 3 plans with correct structure, Admin CRUD working (POST/PUT/DELETE), Auth check passes. Testimonials: Public GET returns 6 testimonials, Admin CRUD working. Partner Registration: POST creates registration + lead, validation working (400 for missing fields). Contact Settings: Public GET, Admin GET/PUT all working, updates reflect immediately. Upcoming Webinar Settings: Public GET, Admin PUT working, updates reflect immediately. Regression: All existing endpoints working. Minor fix applied: Changed corsHeaders() to j() helper in partner-register validation. No critical issues found. Backend is production-ready."
+    - agent: "main"
+      message: "New features added: Partner Registration with GST calculation (baseAmount, gstRate=18%, gstAmount, totalAmount), Policy Pages seed & public fetch (disclaimer, refund-policy, privacy-policy, terms-conditions), WhatsApp Bulk Send endpoint (admin auth, manual/api mode, variable replacement, logs to waLogs). Please test: 1) Partner registration with distributor/whitelabel/retailer tiers and verify GST calculation. 2) Policy pages public fetch and 404 handling. 3) WhatsApp bulk send with manual mode, variable replacement, invalid mobile handling, auth check. 4) Regression tests for all public endpoints."
+    - agent: "testing"
+      message: "✅ Backend testing complete! All 21 tests passed. Partner Registration GST: Distributor (baseAmount=4999, gstRate=18%, gstAmount=900, totalAmount=5899), Whitelabel (baseAmount=24999, gstAmount=4500, totalAmount=29499), Retailer (baseAmount=999, gstAmount=180, totalAmount=1179). Verified partnerRegistrations collection contains all GST fields. Policy Pages: All 4 pages (disclaimer, refund-policy, privacy-policy, terms-conditions) return complete content with isPolicy:true. 404 correctly returned for non-existent pages. GET /api/public/pages returns array of all 4 policy pages. WhatsApp Bulk Send: Manual mode sends to 2 targets with correct variable replacement ({name} replaced in wa.me links). Invalid mobile correctly returns ok:false, error:'invalid_mobile'. Auth check returns 401 without token. Verified waLogs collection contains logs. Regression: All 6 public endpoints working (software-items, academy-items, partner-plans, testimonials, contact, upcoming-webinar). No critical issues found. Backend is production-ready."

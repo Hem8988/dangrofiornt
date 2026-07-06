@@ -328,7 +328,12 @@ const Home = () => {
                       <span className="text-4xl font-black" style={{color: plan.color}}>₹{plan.investment.toLocaleString('en-IN')}</span>
                       <span className="text-sm text-slate-500 pb-1">{plan.period}</span>
                     </div>
-                    <div className="text-xs text-slate-500 mt-1">GST included • Refundable within 7 days*</div>
+                    <div className="mt-2 space-y-0.5 text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5">
+                      <div className="flex justify-between"><span>Base fee</span><span>₹{plan.investment.toLocaleString('en-IN')}</span></div>
+                      <div className="flex justify-between"><span>GST @ 18%</span><span>₹{Math.round(plan.investment * 0.18).toLocaleString('en-IN')}</span></div>
+                      <div className="flex justify-between font-black text-slate-900 border-t pt-0.5" style={{color: plan.color}}><span>Total payable</span><span>₹{Math.round(plan.investment * 1.18).toLocaleString('en-IN')}</span></div>
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-1">Inclusive of 18% GST • 7-day refund policy*</div>
                   </div>
 
                   <div className="mt-4">
@@ -350,7 +355,7 @@ const Home = () => {
                   )}
 
                   <Button onClick={()=>openPartnerReg(plan)} className="mt-6 w-full font-black text-base shadow-lg hover:shadow-xl transition-all text-white" style={{background: `linear-gradient(135deg, ${plan.color}, ${plan.color}dd)`}}>
-                    Register as {plan.tier === 'whitelabel' ? 'Whitelabel' : plan.tier === 'distributor' ? 'Distributor' : 'Retailer'} <ArrowRight className="w-4 h-4 ml-1"/>
+                    Register – Pay ₹{Math.round(plan.investment * 1.18).toLocaleString('en-IN')} <ArrowRight className="w-4 h-4 ml-1"/>
                   </Button>
                 </div>
               </div>
@@ -601,9 +606,18 @@ const Home = () => {
             </ul>
           </div>
         </div>
-        <div className="container mx-auto px-4 mt-10 pt-6 border-t border-white/10 text-sm text-white/60 flex flex-wrap justify-between items-center gap-2">
+        <div className="container mx-auto px-4 mt-10 pt-6 border-t border-white/10 text-sm text-white/60 flex flex-col md:flex-row md:justify-between items-center gap-3">
           <div>© {new Date().getFullYear()} Dhangro. All rights reserved.</div>
-          <div className="text-white/80">Powered by <span className="font-bold text-orange-300">{app.poweredBy || 'Lakshya Tax Consultancy Services India Private Limited'}</span></div>
+          <div className="flex flex-wrap justify-center gap-3 text-xs">
+            <Link href="/policy/disclaimer" className="hover:text-orange-300">Disclaimer</Link>
+            <span className="opacity-30">|</span>
+            <Link href="/policy/refund-policy" className="hover:text-orange-300">Refund Policy</Link>
+            <span className="opacity-30">|</span>
+            <Link href="/policy/privacy-policy" className="hover:text-orange-300">Privacy Policy</Link>
+            <span className="opacity-30">|</span>
+            <Link href="/policy/terms-conditions" className="hover:text-orange-300">Terms & Conditions</Link>
+          </div>
+          <div className="text-white/80 text-center md:text-right">Powered by <span className="font-bold text-orange-300">{app.poweredBy || 'Lakshya Tax Consultancy Services India Private Limited'}</span></div>
         </div>
       </footer>
 
@@ -657,11 +671,13 @@ const Home = () => {
           {!regSubmitted ? (
             <div className="grid gap-3 mt-2">
               <div className="rounded-xl p-3 border-2" style={{background: (selectedPlan?.color||'#3b82f6')+'11', borderColor: (selectedPlan?.color||'#3b82f6')+'55'}}>
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-semibold">Minimum Investment</div>
-                  <div className="text-2xl font-black" style={{color: selectedPlan?.color}}>₹{selectedPlan?.investment?.toLocaleString('en-IN')}</div>
+                <div className="text-sm font-semibold mb-1">Payment Breakdown</div>
+                <div className="text-xs space-y-1">
+                  <div className="flex justify-between"><span>Base fee</span><b>₹{selectedPlan?.investment?.toLocaleString('en-IN')}</b></div>
+                  <div className="flex justify-between"><span>GST @ 18%</span><b>₹{Math.round((selectedPlan?.investment||0) * 0.18).toLocaleString('en-IN')}</b></div>
+                  <div className="flex justify-between text-base pt-1 border-t border-slate-300/50 mt-1" style={{color: selectedPlan?.color}}><b>Total Payable</b><b>₹{Math.round((selectedPlan?.investment||0) * 1.18).toLocaleString('en-IN')}</b></div>
                 </div>
-                <div className="text-xs text-slate-600 mt-1">{selectedPlan?.period} • GST included</div>
+                <div className="text-[10px] text-slate-600 mt-1">{selectedPlan?.period} • Inclusive of 18% GST</div>
               </div>
               <div><Label>Full Name*</Label><Input value={partnerReg.name} onChange={e=>setPartnerReg({...partnerReg, name:e.target.value})} placeholder="Aapka pura naam"/></div>
               <div className="grid grid-cols-2 gap-3">
@@ -671,9 +687,9 @@ const Home = () => {
               <div><Label>City / State</Label><Input value={partnerReg.city} onChange={e=>setPartnerReg({...partnerReg, city:e.target.value})} placeholder="Lucknow, UP"/></div>
               <div className="text-xs text-slate-500 flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5 text-emerald-500"/> Aapki details 100% secure & encrypted hain</div>
               <Button className="mt-2 font-black text-base text-white shadow-lg" style={{background: `linear-gradient(135deg, ${selectedPlan?.color}, ${selectedPlan?.color}dd)`}} onClick={submitPartnerReg}>
-                Register & Proceed to Pay ₹{selectedPlan?.investment?.toLocaleString('en-IN')} <ArrowRight className="w-4 h-4 ml-1"/>
+                Register & Pay ₹{Math.round((selectedPlan?.investment||0) * 1.18).toLocaleString('en-IN')} <ArrowRight className="w-4 h-4 ml-1"/>
               </Button>
-              <div className="text-[10px] text-center text-slate-500">By registering, you agree to our Terms & Refund Policy</div>
+              <div className="text-[10px] text-center text-slate-500">By registering you agree to our <Link href="/policy/terms-conditions" className="underline text-blue-600">Terms</Link> & <Link href="/policy/refund-policy" className="underline text-blue-600">Refund Policy</Link></div>
             </div>
           ) : (
             <div className="mt-2 space-y-4">
@@ -683,9 +699,13 @@ const Home = () => {
                 <div className="text-xs text-emerald-700 mt-1">Reg ID: <b>{regSubmitted.registrationId}</b></div>
               </div>
               <div className="rounded-xl p-4 border-2 border-orange-200 bg-orange-50">
-                <div className="text-xs font-bold uppercase text-orange-700">Payment Instructions</div>
-                <div className="text-sm text-slate-800 mt-2">Amount to pay: <b className="text-orange-700 text-lg">₹{regSubmitted.amount?.toLocaleString('en-IN')}</b></div>
-                <div className="text-sm text-slate-700 mt-2">{regSubmitted.paymentInstructions}</div>
+                <div className="text-xs font-bold uppercase text-orange-700 mb-2">Payment Breakdown</div>
+                <div className="text-sm space-y-1">
+                  <div className="flex justify-between"><span>Base fee</span><b>₹{regSubmitted.baseAmount?.toLocaleString('en-IN')}</b></div>
+                  <div className="flex justify-between"><span>GST @ {regSubmitted.gstRate}%</span><b>₹{regSubmitted.gstAmount?.toLocaleString('en-IN')}</b></div>
+                  <div className="flex justify-between text-lg pt-1 border-t border-orange-300 mt-1 text-orange-700"><b>Total Payable</b><b>₹{regSubmitted.totalAmount?.toLocaleString('en-IN')}</b></div>
+                </div>
+                <div className="text-sm text-slate-700 mt-3">{regSubmitted.paymentInstructions}</div>
                 <div className="mt-3 text-xs text-slate-600">
                   Payment options: <b>UPI</b>, <b>Bank Transfer</b>, <b>Debit/Credit Card</b>. Our onboarding team will call within 15 minutes with a secure payment link on your WhatsApp.
                 </div>

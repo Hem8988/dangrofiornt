@@ -47,6 +47,7 @@ const TAB_GROUPS = [
     { v:'leads', l:'Leads (CRM)' },
     { v:'insurance-apps', l:'Insurance Apps' },
     { v:'webinars', l:'Webinars' },
+    { v:'webinar-regs', l:'Webinar Registrations' },
     { v:'webinar-reminders', l:'Reminders' },
     { v:'templates', l:'Templates' },
     { v:'testimonials', l:'Testimonials' }
@@ -305,6 +306,9 @@ function Admin() {
         <header className="bg-white border-b sticky top-0 z-30">
           <div className="px-4 md:px-6 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
+              <Button variant="outline" size="sm" onClick={()=>{ if (window.history.length > 1) window.history.back(); else window.location.href='/' }} className="shrink-0" title="Go back">
+                <ChevronRight className="w-4 h-4 rotate-180 mr-1"/>Back
+              </Button>
               <Link href="/" className="flex items-center gap-2 shrink-0 lg:hidden">
                 <img src="https://customer-assets.emergentagent.com/job_lead-webinar-hub/artifacts/2e4buw3x_dhangro-logo-new%20-%20Copy.png" alt="Dhangro" className="h-8 w-auto"/>
               </Link>
@@ -312,6 +316,7 @@ function Admin() {
               <div className="text-sm font-semibold text-slate-700 truncate">{TAB_LABELS[tab] || 'Dashboard'}</div>
             </div>
             <div className="flex items-center gap-2">
+              <Link href="/" target="_blank" className="hidden md:inline-flex"><Button variant="ghost" size="sm"><Home className="w-4 h-4 mr-1"/>Website</Button></Link>
               <div className="text-xs md:text-sm hidden md:block truncate max-w-[180px]">{user.name} <Badge variant="secondary" className="ml-1">{user.role}</Badge></div>
             </div>
           </div>
@@ -458,13 +463,13 @@ function Admin() {
             columns={[{key:'title',label:'Title'},{key:'slug',label:'Slug'},{key:'active',label:'Active',render:it=><Badge variant={it.active?'default':'secondary'}>{it.active?'Yes':'No'}</Badge>}]}
             formFields={[{key:'title',label:'Title'},{key:'slug',label:'Slug'},{key:'content',label:'Content (HTML/MD)',type:'textarea'},{key:'seoTitle',label:'SEO Title'},{key:'seoDescription',label:'SEO Description',type:'textarea'},{key:'active',label:'Active',type:'switch'}]}/></TabsContent>
 
-          <TabsContent value="leads" className="mt-4"><CrudTable title="Leads (CRM)" endpoint="/leads" defaultValues={{status:'new',source:'manual'}}
-            columns={[{key:'name',label:'Name'},{key:'mobile',label:'Mobile'},{key:'serviceInterest',label:'Interest'},{key:'source',label:'Source',render:it=><Badge>{it.source}</Badge>},{key:'status',label:'Status'},{key:'city',label:'City'}]}
-            formFields={[{key:'name',label:'Name'},{key:'mobile',label:'Mobile'},{key:'email',label:'Email'},{key:'city',label:'City'},{key:'state',label:'State'},{key:'serviceInterest',label:'Interest'},{key:'source',label:'Source'},{key:'status',label:'Status',type:'select',options:[{value:'new',label:'New'},{value:'contacted',label:'Contacted'},{value:'qualified',label:'Qualified'},{value:'won',label:'Won'},{value:'lost',label:'Lost'}]},{key:'assignedTo',label:'Assigned To'},{key:'followupDate',label:'Follow-up Date'},{key:'notes',label:'Notes',type:'textarea'},{key:'leadScore',label:'Lead Score',type:'number'}]}/></TabsContent>
+          <TabsContent value="leads" className="mt-4"><BulkWhatsappPanel title="Leads (CRM)" endpoint="/leads" module="leads" defaultReminderTemplate={`Hi {name}, thanks for connecting with Dhangro. Our expert will call you soon regarding {interest}. Meanwhile explore our portal: https://dhangro.com`}/></TabsContent>
 
           <TabsContent value="webinars" className="mt-4"><CrudTable title="Webinars" endpoint="/webinars" defaultValues={{registrationOpen:true,duration:60,platform:'Zoom',autoFbEnabled:true,autoWebsiteEnabled:true}}
             columns={[{key:'title',label:'Title'},{key:'date',label:'Date'},{key:'time',label:'Time'},{key:'platform',label:'Platform'},{key:'registrationOpen',label:'Open',render:it=><Badge variant={it.registrationOpen?'default':'secondary'}>{it.registrationOpen?'Yes':'No'}</Badge>}]}
             formFields={[{key:'title',label:'Title'},{key:'description',label:'Description',type:'textarea'},{key:'date',label:'Date (YYYY-MM-DD)'},{key:'time',label:'Time (HH:MM)'},{key:'duration',label:'Duration (min)',type:'number'},{key:'platform',label:'Platform',type:'select',options:[{value:'Zoom',label:'Zoom'},{value:'Google Meet',label:'Google Meet'},{value:'YouTube',label:'YouTube'},{value:'Custom',label:'Custom URL'}]},{key:'joinLink',label:'Join Link'},{key:'maxSeats',label:'Max Seats',type:'number'},{key:'targetCategory',label:'Target Category'},{key:'registrationOpen',label:'Registration Open',type:'switch'},{key:'autoFbEnabled',label:'Auto-Reg from FB',type:'switch'},{key:'autoWebsiteEnabled',label:'Auto-Reg from Website',type:'switch'}]}/></TabsContent>
+
+          <TabsContent value="webinar-regs" className="mt-4"><BulkWhatsappPanel title="Webinar Registrations" endpoint="/webinar-registrations" module="webinar-reminder" defaultReminderTemplate={`Hi {name}, reminder for our upcoming Dhangro webinar. Join link will be shared shortly. Reply here for any query.`}/></TabsContent>
 
           <TabsContent value="webinar-reminders" className="mt-4"><CrudTable title="Webinar Reminders" endpoint="/webinar-reminders" defaultValues={{active:true,before:true,offsetMinutes:30,channel:'whatsapp',includeLink:true,includeName:true}}
             columns={[{key:'label',label:'Label'},{key:'webinarId',label:'Webinar'},{key:'offsetMinutes',label:'Offset (min)'},{key:'before',label:'Before?',render:it=><Badge>{it.before?'Before':'After'}</Badge>},{key:'channel',label:'Channel'},{key:'active',label:'Active',render:it=><Badge variant={it.active?'default':'secondary'}>{it.active?'Yes':'No'}</Badge>}]}
@@ -661,6 +666,222 @@ function SettingsPanel() {
 
 export default Admin
 
+
+
+// ===== Bulk WhatsApp Reminder Panel (Leads + Webinar Registrations) =====
+function BulkWhatsappPanel({ title, endpoint, module, defaultReminderTemplate }) {
+  const [items, setItems] = useState([])
+  const [selected, setSelected] = useState({})
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const [message, setMessage] = useState(defaultReminderTemplate || 'Hi {name}, this is a friendly reminder from Dhangro. Please reply for any query.')
+  const [sending, setSending] = useState(false)
+  const [sendResult, setSendResult] = useState(null)
+  const [templates, setTemplates] = useState([])
+
+  const load = async () => {
+    try {
+      const r = await api(endpoint)
+      const sorted = (r||[]).sort((a,b) => new Date(b.createdAt||0) - new Date(a.createdAt||0))
+      setItems(sorted); setSelected({})
+    } catch(e){ toast.error(e.message) }
+  }
+  const loadTemplates = async () => { try { const t = await api('/templates'); setTemplates((t||[]).filter(x => x.channel === 'whatsapp' && x.active !== false)) } catch(e){} }
+  useEffect(()=>{ load(); loadTemplates() }, [])
+
+  const filtered = items.filter(it => {
+    if (statusFilter !== 'all' && it.status !== statusFilter) return false
+    if (!search) return true
+    const s = search.toLowerCase()
+    return (it.name||'').toLowerCase().includes(s) || (it.mobile||'').includes(s) || (it.email||'').toLowerCase().includes(s) || (it.city||'').toLowerCase().includes(s) || (it.serviceInterest||'').toLowerCase().includes(s)
+  })
+
+  const allSelected = filtered.length > 0 && filtered.every(it => selected[it.id])
+  const someSelected = filtered.some(it => selected[it.id])
+  const selectedCount = Object.values(selected).filter(Boolean).length
+  const toggleAll = () => {
+    if (allSelected) { setSelected({}); return }
+    const nxt = {}
+    filtered.forEach(it => { nxt[it.id] = true })
+    setSelected(nxt)
+  }
+  const toggleOne = (id) => setSelected(s => ({ ...s, [id]: !s[id] }))
+
+  const openBulk = () => {
+    if (selectedCount === 0) { toast.error('Pehle kuch records select karein'); return }
+    setTemplateOpen(true); setSendResult(null)
+  }
+  const openSingle = (it) => { setSelected({ [it.id]: true }); setTemplateOpen(true); setSendResult(null) }
+
+  const sendNow = async () => {
+    setSending(true)
+    try {
+      const targets = filtered.filter(it => selected[it.id] && it.mobile).map(it => ({
+        name: it.name || 'Partner',
+        mobile: it.mobile,
+        refId: it.id,
+        meta: { title: it.serviceInterest || '', date: it.followupDate || '' }
+      }))
+      if (targets.length === 0) { toast.error('No valid mobile numbers selected'); setSending(false); return }
+      const r = await api('/whatsapp/bulk-send', { method:'POST', body: { targets, message, module } })
+      setSendResult(r)
+      toast.success(`Sent to ${r.summary?.success || 0}/${r.summary?.total || targets.length} recipients`)
+    } catch(e){ toast.error(e.message) }
+    finally { setSending(false) }
+  }
+
+  const openManualLink = (link) => window.open(link, '_blank')
+
+  return (
+    <Card>
+      <CardHeader className="bg-gradient-to-r from-emerald-50 to-teal-50 flex flex-row items-center justify-between flex-wrap gap-2">
+        <div>
+          <CardTitle className="flex items-center gap-2"><MessageCircle className="w-5 h-5 text-emerald-600"/>{title} <Badge variant="secondary">{items.length}</Badge>{selectedCount>0 && <Badge className="bg-emerald-500 text-white">{selectedCount} selected</Badge>}</CardTitle>
+          <p className="text-sm text-muted-foreground mt-1">One-by-one ya <b>Select All</b> karke bulk WhatsApp reminder bhejein. Manual mode me wa.me link generate hoga; API mode me directly send hoga.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={load}><RefreshCw className="w-4 h-4"/></Button>
+          <Button size="sm" onClick={openBulk} disabled={selectedCount===0} className="bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold disabled:opacity-40">
+            <Send className="w-4 h-4 mr-1"/>Send WhatsApp ({selectedCount})
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-4">
+        <div className="flex flex-wrap gap-2 mb-3 items-center">
+          <Input placeholder="Search name, mobile, city..." value={search} onChange={e=>setSearch(e.target.value)} className="max-w-xs"/>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-40"><SelectValue placeholder="Status"/></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="new">New</SelectItem>
+              <SelectItem value="contacted">Contacted</SelectItem>
+              <SelectItem value="qualified">Qualified</SelectItem>
+              <SelectItem value="won">Won</SelectItem>
+              <SelectItem value="lost">Lost</SelectItem>
+              <SelectItem value="registered">Registered</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="text-xs text-muted-foreground ml-auto">Showing {filtered.length} of {items.length}</div>
+        </div>
+
+        <div className="border rounded-lg overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 border-b">
+              <tr>
+                <th className="p-2 w-10 text-left"><input type="checkbox" checked={allSelected} ref={el => { if (el) el.indeterminate = !allSelected && someSelected }} onChange={toggleAll} className="w-4 h-4"/></th>
+                <th className="p-2 text-left">Name</th>
+                <th className="p-2 text-left">Mobile</th>
+                <th className="p-2 text-left hidden md:table-cell">Email / City</th>
+                <th className="p-2 text-left hidden lg:table-cell">Interest / Source</th>
+                <th className="p-2 text-left">Status</th>
+                <th className="p-2 text-left">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map(it => (
+                <tr key={it.id} className={`border-b hover:bg-emerald-50/50 ${selected[it.id] ? 'bg-emerald-50' : ''}`}>
+                  <td className="p-2"><input type="checkbox" checked={!!selected[it.id]} onChange={()=>toggleOne(it.id)} className="w-4 h-4"/></td>
+                  <td className="p-2 font-semibold">{it.name || '—'}</td>
+                  <td className="p-2 font-mono text-xs">{it.mobile || '—'}</td>
+                  <td className="p-2 text-xs text-muted-foreground hidden md:table-cell">
+                    <div>{it.email}</div>
+                    <div>{it.city}{it.state?', '+it.state:''}</div>
+                  </td>
+                  <td className="p-2 text-xs hidden lg:table-cell">
+                    <div>{it.serviceInterest || it.webinarTitle || '—'}</div>
+                    {it.source && <Badge variant="outline" className="text-[10px] mt-0.5">{it.source}</Badge>}
+                  </td>
+                  <td className="p-2"><Badge variant={it.status==='new'?'default':'secondary'} className="text-[10px]">{it.status || '—'}</Badge></td>
+                  <td className="p-2">
+                    <div className="flex gap-1">
+                      <Button size="icon" variant="ghost" title="Send WhatsApp" onClick={()=>openSingle(it)} disabled={!it.mobile}><MessageCircle className="w-4 h-4 text-emerald-600"/></Button>
+                      {it.mobile && <a href={`https://wa.me/${(it.mobile+'').replace(/[^0-9]/g,'')}`} target="_blank" rel="noreferrer"><Button size="icon" variant="ghost" title="Quick chat"><ExternalLink className="w-4 h-4 text-blue-600"/></Button></a>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {filtered.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">No records match your filter.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+
+      <Dialog open={templateOpen} onOpenChange={(v)=>{ setTemplateOpen(v); if (!v) setSendResult(null) }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>WhatsApp Reminder — {selectedCount} recipient{selectedCount>1?'s':''}</DialogTitle></DialogHeader>
+          {!sendResult ? (
+            <div className="space-y-3 mt-2">
+              {templates.length > 0 && (
+                <div>
+                  <Label>Load from template</Label>
+                  <Select onValueChange={(v)=>{ const t = templates.find(x => x.id === v); if (t) setMessage(t.body || '') }}>
+                    <SelectTrigger><SelectValue placeholder="Select a saved template..."/></SelectTrigger>
+                    <SelectContent>{templates.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div>
+                <Label>Message body</Label>
+                <Textarea rows={6} value={message} onChange={e=>setMessage(e.target.value)}/>
+                <div className="text-xs text-muted-foreground mt-1">Variables: <code>{'{name}'}</code>, <code>{'{mobile}'}</code>, <code>{'{title}'}</code>, <code>{'{date}'}</code></div>
+              </div>
+              <div className="rounded-lg p-3 bg-emerald-50 border border-emerald-200 text-xs">
+                <div className="font-bold text-emerald-800 mb-1">Preview (first recipient)</div>
+                {(() => {
+                  const first = filtered.find(it => selected[it.id])
+                  if (!first) return null
+                  const preview = String(message).replace(/\{name\}/g, first.name || '').replace(/\{mobile\}/g, first.mobile || '').replace(/\{title\}/g, first.serviceInterest || '').replace(/\{date\}/g, first.followupDate || '')
+                  return <div className="whitespace-pre-wrap text-slate-700">{preview}</div>
+                })()}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button onClick={sendNow} disabled={sending} className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold">
+                  <Send className="w-4 h-4 mr-1"/>{sending ? 'Sending...' : `Send to ${selectedCount} on WhatsApp`}
+                </Button>
+                <Button variant="outline" onClick={()=>setTemplateOpen(false)}>Cancel</Button>
+              </div>
+              <div className="text-[10px] text-muted-foreground">Mode is set by admin WhatsApp settings (Manual = generates wa.me links; API = auto-sends via provider). Configure under Partners &amp; Comms → WhatsApp.</div>
+            </div>
+          ) : (
+            <div className="space-y-3 mt-2">
+              <div className="rounded-lg p-4 bg-emerald-50 border-2 border-emerald-200 text-center">
+                <div className="text-3xl">✅</div>
+                <div className="font-black text-lg text-emerald-800 mt-2">Send Complete!</div>
+                <div className="text-sm mt-1">Total <b>{sendResult.summary?.total}</b> • Success <b className="text-emerald-700">{sendResult.summary?.success}</b> • Failed <b className="text-red-600">{sendResult.summary?.failed}</b></div>
+                <div className="text-xs text-emerald-700 mt-1">Mode: {sendResult.summary?.mode}</div>
+              </div>
+              {sendResult.summary?.mode === 'manual' && (
+                <div className="rounded-lg p-3 bg-orange-50 border border-orange-200 text-xs">
+                  <b className="text-orange-700">Manual mode:</b> Click each link below to open WhatsApp in a new tab and hit &ldquo;Send&rdquo;. Recipient&apos;s message is pre-filled.
+                </div>
+              )}
+              <div className="max-h-72 overflow-y-auto border rounded-lg">
+                {(sendResult.results||[]).map((r,i) => (
+                  <div key={i} className="p-2 border-b flex items-center justify-between gap-2 text-sm">
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{r.name || '—'} • {r.mobile}</div>
+                      <div className="text-[10px] text-muted-foreground">{r.ok ? '✅ ok' : `❌ ${r.error || r.status || 'failed'}`}</div>
+                    </div>
+                    {r.link && <Button size="sm" variant="outline" onClick={()=>openManualLink(r.link)}><ExternalLink className="w-3 h-3 mr-1"/>Open WA</Button>}
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                {sendResult.summary?.mode === 'manual' && sendResult.results?.some(r => r.link) && (
+                  <Button className="flex-1 bg-emerald-500 text-white" onClick={()=>{ sendResult.results.forEach((r,i)=>{ if (r.link) setTimeout(()=>window.open(r.link,'_blank'), i*250) }) }}>
+                    <ExternalLink className="w-4 h-4 mr-1"/>Open All in Tabs
+                  </Button>
+                )}
+                <Button variant="outline" className="flex-1" onClick={()=>{ setTemplateOpen(false); load() }}>Close</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </Card>
+  )
+}
 
 // ===== Contact & Google Map Settings Panel =====
 function ContactMapPanel() {
